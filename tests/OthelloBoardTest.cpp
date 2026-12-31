@@ -2,41 +2,41 @@
 #include "../othello/OthelloBoard.h"
 
 
-TEST(OthelloBoardTest, TestClearSpecialPieces) {
-	const Piece board[8][8] = {
-		{Piece::Possible, Piece::NewBlack, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Black, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::NewWhite, Piece::White, Piece::White, Piece::White, Piece::Empty, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Black, Piece::White, Piece::Black, Piece::Empty, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Black, Piece::White, Piece::Black, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::White, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty},
-	};
+TEST(OthelloBoardTest, LastMoveTracksPlacedPiece) {
+	OthelloBoard othello;
+	EXPECT_FALSE(othello.getLastMove().has_value());
 
-	const Piece expectedBoard[8][8] = {
-		{Piece::Empty, Piece::Black, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Black, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::White, Piece::White, Piece::White, Piece::White, Piece::Empty, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Black, Piece::White, Piece::Black, Piece::Empty, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Black, Piece::White, Piece::Black, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::White, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty},
-	};
+	othello.performAction(std::make_tuple(2, 3, Piece::Black));
+	ASSERT_TRUE(othello.getLastMove().has_value());
+	EXPECT_EQ(*othello.getLastMove(), std::make_pair(2, 3));
 
-	OthelloBoard othello = OthelloBoard();
+	othello.performAction(std::make_tuple(2, 2, Piece::White));
+	EXPECT_EQ(*othello.getLastMove(), std::make_pair(2, 2));
+}
+
+TEST(OthelloBoardTest, SetBoardAndClearBoardResetLastMove) {
+	OthelloBoard othello;
+	othello.performAction(std::make_tuple(2, 3, Piece::Black));
+
+	Piece board[8][8];
+	othello.copyBoard(board);
 	othello.setBoard(board);
-	othello.clearSpecialPieces();
+	EXPECT_FALSE(othello.getLastMove().has_value());
 
-	Piece boardAfter[8][8];
-	othello.copyBoard(boardAfter);
+	othello.performAction(std::make_tuple(2, 2, Piece::White));
+	othello.clearBoard();
+	EXPECT_FALSE(othello.getLastMove().has_value());
+}
 
-	for (int i = 0; i < 8; i++) {
-		for (int j = 0; j < 8; j++) {
-			EXPECT_EQ(boardAfter[i][j], expectedBoard[i][j]);
-		}
-	}
+// the board only ever holds Empty / Black / White
+TEST(OthelloBoardTest, PerformActionStoresPlainColor) {
+	OthelloBoard othello;
+	othello.performAction(std::make_tuple(2, 3, Piece::Black));
+
+	Piece board[8][8];
+	othello.copyBoard(board);
+	EXPECT_EQ(board[2][3], Piece::Black);
+	EXPECT_EQ(board[3][3], Piece::Black); // flipped
 }
 
 
@@ -80,7 +80,7 @@ TEST(OthelloBoardTest, TestPerformAction) {
 		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty},
 		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty},
 		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Black, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty},
-		{Piece::Empty, Piece::Empty, Piece::NewWhite, Piece::White, Piece::White, Piece::White, Piece::Empty, Piece::Empty},
+		{Piece::Empty, Piece::Empty, Piece::White, Piece::White, Piece::White, Piece::White, Piece::Empty, Piece::Empty},
 		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Black, Piece::White, Piece::Black, Piece::Empty, Piece::Empty},
 		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Black, Piece::White, Piece::Black, Piece::Empty},
 		{Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::White, Piece::Empty},
@@ -90,6 +90,7 @@ TEST(OthelloBoardTest, TestPerformAction) {
 	OthelloBoard othello = OthelloBoard();
 	othello.setBoard(board);
 	othello.performAction(action);
+	EXPECT_EQ(*othello.getLastMove(), std::make_pair(std::get<0>(action), std::get<1>(action)));
 
 	Piece boardAfterAction[8][8];
 	othello.copyBoard(boardAfterAction);
@@ -140,7 +141,7 @@ TEST(OthelloBoardTest, TestPerformAction2) {
 
 
 	const Piece expectedBoard[8][8] = {
-		{ Piece::Black, Piece::NewWhite, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
+		{ Piece::Black, Piece::White, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
 		{ Piece::Black, Piece::White, Piece::White, Piece::White, Piece::Empty, Piece::White, Piece::Empty, Piece::Empty },
 		{ Piece::Empty, Piece::White, Piece::Empty, Piece::Black, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
 		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Black, Piece::Black, Piece::White, Piece::Empty, Piece::Empty },
@@ -155,6 +156,7 @@ TEST(OthelloBoardTest, TestPerformAction2) {
 	OthelloBoard othello = OthelloBoard();
 	othello.setBoard(board);
 	othello.performAction(action);
+	EXPECT_EQ(*othello.getLastMove(), std::make_pair(std::get<0>(action), std::get<1>(action)));
 
 	Piece boardAfterAction[8][8];
 	othello.copyBoard(boardAfterAction);

@@ -4,7 +4,7 @@
 #include "../players/MinimaxPlayer.h"
 
 namespace {
-	// builds a board from 8 rows of '.', 'X' (black), 'O' (white), 'b' (new black), 'w' (new white)
+	// builds a board from 8 rows of '.', 'X' (black), 'O' (white)
 	OthelloBoard boardFrom(const char* rows[8]) {
 		Piece board[8][8];
 		for (int i = 0; i < 8; i++) {
@@ -12,8 +12,6 @@ namespace {
 				switch (rows[i][j]) {
 				case 'X': board[i][j] = Piece::Black; break;
 				case 'O': board[i][j] = Piece::White; break;
-				case 'b': board[i][j] = Piece::NewBlack; break;
-				case 'w': board[i][j] = Piece::NewWhite; break;
 				default:  board[i][j] = Piece::Empty; break;
 				}
 			}
@@ -85,7 +83,7 @@ TEST(MinimaxPlayerTest, ReturnsLegalMove) {
 		MinimaxPlayer player(Piece::Black, ply);
 		const auto action = player.getNextAction(othello);
 		ASSERT_TRUE(action.has_value());
-		const auto legal = othello.getValidActions((char)Piece::Black);
+		const auto legal = othello.getValidActions(Piece::Black);
 		EXPECT_NE(std::find(legal.begin(), legal.end(), *action), legal.end());
 	}
 }

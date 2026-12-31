@@ -19,16 +19,6 @@
 namespace {
 	constexpr float kPi = 3.14159265f;
 
-	// strips "new piece" / hint markers so we can compare colors
-	Piece baseColor(const Piece p) {
-		switch (p) {
-		case Piece::NewBlack: return Piece::Black;
-		case Piece::NewWhite: return Piece::White;
-		case Piece::Possible: return Piece::Empty;
-		default: return p;
-		}
-	}
-
 	float clamp01(const float x) {
 		return std::max(0.f, std::min(1.f, x));
 	}
@@ -77,24 +67,16 @@ const float GameView::getBoardSquareSize() {
 	return _boardSquareSize;
 }
 
-void GameView::renderGameState(sf::RenderWindow& window, OthelloBoard& othello) {
-	drawGameState(window, othello);
+void GameView::renderGameState(sf::RenderWindow& window, const OthelloBoard& othello, const std::vector<Action>& hints) {
+	drawGameState(window, othello, hints);
 }
 
 void GameView::renderTransition(sf::RenderWindow& window, const MoveTransition& transition) {
 	drawGameGrid(window);
 
-	// find the newly placed piece, flips ripple outward from it
-	int placedRow = -1, placedCol = -1;
-	for (int row = 0; row < 8; row++) {
-		for (int col = 0; col < 8; col++) {
-			if (baseColor(transition.before[row][col]) == Piece::Empty
-				&& baseColor(transition.after[row][col]) != Piece::Empty) {
-				placedRow = row;
-				placedCol = col;
-			}
-		}
-	}
+	// flips ripple outward from the newly placed piece
+	const int placedRow = transition.placedRow;
+	const int placedCol = transition.placedCol;
 
 	const float t = transition.progress;
 	const float placeDuration = 0.35f;
@@ -104,14 +86,15 @@ void GameView::renderTransition(sf::RenderWindow& window, const MoveTransition& 
 
 	for (int row = 0; row < 8; row++) {
 		for (int col = 0; col < 8; col++) {
-			const Piece before = baseColor(transition.before[row][col]);
-			const Piece after = baseColor(transition.after[row][col]);
+			const Piece before = transition.before[row][col];
+			const Piece after = transition.after[row][col];
 
 			if (row == placedRow && col == placedCol) {
 				// new piece pops in, red marker appears once it lands
 				const float p = clamp01(t / placeDuration);
 				if (p >= 1.f) {
-					drawPiece(window, transition.after[row][col], row, col);
+					drawPiece(window, after, row, col);
+					drawLastMoveMarker(window, row, col);
 				}
 				else {
 					const float scale = std::max(0.f, easeOutBack(p));
@@ -133,7 +116,7 @@ void GameView::renderTransition(sf::RenderWindow& window, const MoveTransition& 
 	}
 }
 
-void GameView::renderHistoryBar(sf::RenderWindow& window, OthelloBoard& displayed, size_t moveIdx, size_t moveCount, bool isLive) {
+void GameView::renderHistoryBar(sf::RenderWindow& window, const OthelloBoard& displayed, size_t moveIdx, size_t moveCount, bool isLive) {
 	sf::RectangleShape bar(sf::Vector2f(_boardSize, _historyBarHeight));
 	bar.setPosition(0.f, _boardSize);
 	bar.setFillColor(sf::Color(32, 45, 28));
@@ -186,7 +169,7 @@ void GameView::drawArrowButton(sf::RenderTarget& renderTarget, const sf::FloatRe
 }
 
 
-void GameView::renderGameOver(sf::RenderWindow& window, OthelloBoard& othello) {
+void GameView::renderGameOver(sf::RenderWindow& window, const OthelloBoard& othello) {
 	// std::cout << std::filesystem::current_path() << std::endl;
 
 	// initialize shader
@@ -358,87 +341,69 @@ void GameView::drawPiece(
 	const float scaleX,
 	const float scaleY
 ) {
+	if (color == Piece::Empty) {
+		return;
+	}
+
 	const float rowPos = _boardSquareSize / 2 + _boardSquareSize * row;
 	const float colPos = _boardSquareSize / 2 + _boardSquareSize * col;
 
 	// for ease of calculation, set origin to be at center of circle
-	// black piece
-	sf::CircleShape blackPiece(_pieceRadius);
-	blackPiece.setOrigin(sf::Vector2f(_pieceRadius, _pieceRadius));
-	blackPiece.setPosition(sf::Vector2f(colPos, rowPos));
-	blackPiece.setScale(scaleX, scaleY);
-	blackPiece.setFillColor(sf::Color::Black);
+	sf::CircleShape piece(_pieceRadius);
+	piece.setOrigin(sf::Vector2f(_pieceRadius, _pieceRadius));
+	piece.setPosition(sf::Vector2f(colPos, rowPos));
+	piece.setScale(scaleX, scaleY);
+	if (color == Piece::Black) {
+		piece.setFillColor(sf::Color::Black);
+	}
+	else {
+		piece.setFillColor(sf::Color::White);
+		piece.setOutlineColor(sf::Color::Black);
+		piece.setOutlineThickness(1);
+	}
+	renderTarget.draw(piece);
+}
 
-	// white piece
-	sf::CircleShape whitePiece(_pieceRadius);
-	whitePiece.setOrigin(sf::Vector2f(_pieceRadius, _pieceRadius));
-	whitePiece.setPosition(sf::Vector2f(colPos, rowPos));
-	whitePiece.setScale(scaleX, scaleY);
-	whitePiece.setFillColor(sf::Color::White);
-	whitePiece.setOutlineColor(sf::Color::Black);
-	whitePiece.setOutlineThickness(1);
+// translucent disc showing a square the current player can move to
+void GameView::drawHint(sf::RenderTarget& renderTarget, const int row, const int col) {
+	sf::CircleShape hint(_pieceRadius);
+	hint.setOrigin(sf::Vector2f(_pieceRadius, _pieceRadius));
+	hint.setPosition(sf::Vector2f(
+		_boardSquareSize / 2 + _boardSquareSize * col,
+		_boardSquareSize / 2 + _boardSquareSize * row
+	));
+	hint.setFillColor(sf::Color(0, 0, 0, 64)); // 25% opacity
+	renderTarget.draw(hint);
+}
 
-	// gray piece for possible moves
-	sf::CircleShape possiblePiece(_pieceRadius);
-	possiblePiece.setOrigin(sf::Vector2f(_pieceRadius, _pieceRadius));
-	possiblePiece.setPosition(sf::Vector2f(colPos, rowPos));
-	possiblePiece.setScale(scaleX, scaleY);
-	possiblePiece.setFillColor(sf::Color(0, 0, 0, 64) /* 25% opacity */);
-
-	// bullseye for new pieces
+// red bullseye on the most recently placed piece
+void GameView::drawLastMoveMarker(sf::RenderTarget& renderTarget, const int row, const int col) {
 	sf::CircleShape bullseye(4);
 	bullseye.setOrigin(sf::Vector2f(4, 4));
 	bullseye.setFillColor(sf::Color::Red);
-	bullseye.setPosition(sf::Vector2f(colPos, rowPos));
-
-	switch (color) {
-	case Piece::Black:
-		renderTarget.draw(blackPiece);
-		break;
-
-	case Piece::White:
-		renderTarget.draw(whitePiece);
-		break;
-
-	case Piece::NewBlack:
-		renderTarget.draw(blackPiece);
-
-		// draw a red bullseye in the center
-		renderTarget.draw(bullseye);
-		break;
-
-	case Piece::NewWhite:
-		renderTarget.draw(whitePiece);
-
-		// draw a red bullseye in the center
-		renderTarget.draw(bullseye);
-		break;
-
-	case Piece::Possible:
-		renderTarget.draw(possiblePiece);
-		break;
-
-	case Piece::Empty:
-	default:
-		break;
-
-	}
+	bullseye.setPosition(sf::Vector2f(
+		_boardSquareSize / 2 + _boardSquareSize * col,
+		_boardSquareSize / 2 + _boardSquareSize * row
+	));
+	renderTarget.draw(bullseye);
 }
 
-void GameView::drawBoard(sf::RenderTarget& renderTarget, const Piece board[][8]) {
-	// render the game grid
+void GameView::drawGameState(sf::RenderTarget& renderTarget, const OthelloBoard& othello, const std::vector<Action>& hints) {
 	drawGameGrid(renderTarget);
 
-	// render the pieces
+	Piece board[8][8];
+	othello.copyBoard(board);
 	for (int row = 0; row < 8; row++) {
 		for (int col = 0; col < 8; col++) {
 			drawPiece(renderTarget, board[row][col], row, col);
 		}
 	}
-}
 
-void GameView::drawGameState(sf::RenderTarget& renderTarget, OthelloBoard& othello) {
-	Piece board[8][8];
-	othello.copyBoard(board);
-	drawBoard(renderTarget, board);
+	if (const auto lastMove = othello.getLastMove()) {
+		drawLastMoveMarker(renderTarget, lastMove->first, lastMove->second);
+	}
+
+	for (const auto& [row, col, _] : hints) {
+		drawHint(renderTarget, row, col);
+	}
 }

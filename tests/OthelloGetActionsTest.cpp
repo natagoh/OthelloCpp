@@ -1,61 +1,32 @@
 #include <gtest/gtest.h>
+#include <algorithm>
 #include "../othello/OthelloBoard.h"
 
 
-/*
-player X turn
-
-   0 1 2 3 4 5 6 7
- 0 - w X * * * - -
- 1 - - O O O * - -
- 2 X - X O O * * -
- 3 X X X X O O * *
- 4 X X X O O * O -
- 5 X O X O O O * *
- 6 X O O O O O * -
- 7 X X X X X * * -
-
-*/
 TEST(OthelloGetActionsTest, TestGetAllPossibleActions) {
-	const Piece board[8][8] = {
-		{ Piece::Empty, Piece::NewWhite, Piece::Black, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-	};
+	Piece board[8][8];
+	for (auto& row : board) std::fill(std::begin(row), std::end(row), Piece::Empty);
+	board[0][1] = Piece::White;
+	board[0][2] = Piece::Black;
 
-	const Piece expectedBoard[8][8] = {
-		{ Piece::Possible, Piece::NewWhite, Piece::Black, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-		{ Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty, Piece::Empty },
-	};
-
-	OthelloBoard othello = OthelloBoard();
+	OthelloBoard othello;
 	othello.setBoard(board);
-	const auto actions = othello.getValidActions((char)Piece::Black);
-	othello.enableActionHints(actions);
-	othello.printBoard();
-
-	Piece boardAfterAction[8][8];
-	othello.copyBoard(boardAfterAction);
-
-	for (int i = 0; i < 8; i++) {
-		for (int j = 0; j < 8; j++) {
-			EXPECT_EQ(boardAfterAction[i][j], expectedBoard[i][j]);
-		}
-	}
-
+	const auto actions = othello.getValidActions(Piece::Black);
+	ASSERT_EQ(actions.size(), 1u);
+	EXPECT_EQ(actions[0], std::make_tuple(0, 0, Piece::Black));
 }
 
+// starting position: Black has exactly the four standard opening moves
+TEST(OthelloGetActionsTest, OpeningMoves) {
+	OthelloBoard othello;
+	const std::vector<Action> expected = {
+		std::make_tuple(2, 3, Piece::Black),
+		std::make_tuple(3, 2, Piece::Black),
+		std::make_tuple(4, 5, Piece::Black),
+		std::make_tuple(5, 4, Piece::Black),
+	};
+	EXPECT_EQ(othello.getValidActions(Piece::Black), expected);
+}
 
 // A run of opponent pieces that reaches the edge of the board is not a move.
 // (Previously the scan read one square past the edge before checking bounds.)
@@ -71,20 +42,22 @@ TEST(OthelloGetActionsTest, NoActionWhenRunHitsEdge) {
 
 	OthelloBoard othello;
 	othello.setBoard(board);
-	EXPECT_TRUE(othello.getValidActions((char)Piece::Black).empty());
+	EXPECT_TRUE(othello.getValidActions(Piece::Black).empty());
 }
 
-// The most recently placed piece (NewBlack) still anchors moves for Black.
-TEST(OthelloGetActionsTest, NewPieceCountsAsAnchor) {
+// A square that captures in several directions is listed once.
+TEST(OthelloGetActionsTest, NoDuplicateActions) {
 	Piece board[8][8];
 	for (auto& row : board) std::fill(std::begin(row), std::end(row), Piece::Empty);
-	board[0][2] = Piece::NewBlack;
+	// (0,0) captures to the right via (0,1) and downward via (1,0)
 	board[0][1] = Piece::White;
+	board[0][2] = Piece::Black;
+	board[1][0] = Piece::White;
+	board[2][0] = Piece::Black;
 
 	OthelloBoard othello;
 	othello.setBoard(board);
-	const auto actions = othello.getValidActions((char)Piece::Black);
+	const auto actions = othello.getValidActions(Piece::Black);
 	ASSERT_EQ(actions.size(), 1u);
-	EXPECT_EQ(std::get<0>(actions[0]), 0);
-	EXPECT_EQ(std::get<1>(actions[0]), 0);
+	EXPECT_EQ(actions[0], std::make_tuple(0, 0, Piece::Black));
 }

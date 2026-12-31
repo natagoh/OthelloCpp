@@ -35,6 +35,9 @@ private:
 	// which snapshot is being shown; the game only advances when viewing the latest one
 	size_t _viewIdx;
 
+	// legal moves to highlight for the human player (UI state, not part of the board)
+	std::vector<Action> _hints;
+
 	// animation for the most recent AI move
 	std::optional<MoveTransition> _transition;
 	sf::Clock _transitionClock;

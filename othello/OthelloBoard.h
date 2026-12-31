@@ -1,18 +1,22 @@
 #pragma once
+#include <optional>
+#include <utility>
 #include <vector>
-#include <tuple> 
+#include <tuple>
 
+// contents of a board square: game state only
+// (UI concerns like move hints and the last-move marker live outside the board)
 enum class Piece {
 	Empty = '-',
-	Possible = '*',
 	White = 'O',
 	Black = 'X',
-	NewBlack = 'b',
-	NewWhite = 'w',
 };
 
 // an action consists of coordinates and the piece which will be placed there
 typedef std::tuple<int, int, Piece> Action;
+
+// returns the other player's color (Empty stays Empty)
+Piece getOppositeColor(Piece color);
 
 class OthelloBoard
 {
@@ -20,38 +24,37 @@ class OthelloBoard
 private:
 	Piece _board[8][8];
 
+	// (row, col) of the most recently placed piece, if any
+	std::optional<std::pair<int, int>> _lastMove;
+
 public:
 	OthelloBoard();
 
 	// clears the board to the starting position
 	void clearBoard();
 
-	// clears all special pieces: action hints, new piece indicators
-	// option to keep recent moves
-	void clearSpecialPieces(const bool keepRecentMove = false);
+	// prints the board state (most recent move is shown in lowercase)
+	void printBoard() const;
 
-	// prints the board state
-	void printBoard();
-
-	// sets the board to a given configuration
+	// sets the board to a given configuration, clears the last move
 	void setBoard(const Piece val[][8]);
 
 	// copies the board into a destination array
-	void copyBoard(Piece dest[][8]);
+	void copyBoard(Piece dest[][8]) const;
 
-	// gets all of the valid actions for the given player (either 'w' or 'b')
-	std::vector<Action> getValidActions(const char &player);
-
-	// show action hints on the board
-	void enableActionHints(const std::vector<Action> &actions);
+	// gets all of the valid actions for the given player, each square at most once
+	std::vector<Action> getValidActions(Piece player) const;
 
 	// flips pieces given a valid action
 	void performAction(const Action &action);
 
+	// (row, col) of the most recently placed piece, if any
+	std::optional<std::pair<int, int>> getLastMove() const;
+
 	// checks if the game is over (no more possible actions for either player)
-	bool gameOver();
+	bool gameOver() const;
 
 	// returns tuple of (black, white) scores
-	const std::tuple<int, int> getScore();
+	std::tuple<int, int> getScore() const;
 
 };

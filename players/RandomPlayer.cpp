@@ -12,7 +12,7 @@ Piece RandomPlayer::getColor() {
 
 // returns random action
 std::optional<Action> RandomPlayer::getNextAction(OthelloBoard& othello) {
-	const auto actions = othello.getValidActions((char)_color);
+	const auto actions = othello.getValidActions(_color);
 
 	if (actions.empty()) {
 		return std::nullopt;

@@ -41,9 +41,7 @@ bool GameManager::isLive() const {
 
 void GameManager::recordMove() {
 	const bool wasLive = isLive();
-	OthelloBoard snapshot = _othello;
-	snapshot.clearSpecialPieces(true); // keep the last-move marker, drop hints
-	_history.push_back(snapshot);
+	_history.push_back(_othello);
 	if (wasLive) {
 		_viewIdx = _history.size() - 1;
 	}
@@ -101,15 +99,14 @@ GameStepOutcome GameManager::gameStep(
 ) {
 	Action action;
 	if (isHuman) {
-		auto actions = _othello.getValidActions((char)player->getColor());
+		auto actions = _othello.getValidActions(player->getColor());
 		if (actions.empty()) {
 			// no valid actions, skip turn
 			return GameStepOutcome::Action;
 		}
 
-		// show the action hints
-		_othello.enableActionHints(actions);
-		//_othello.printBoard();
+		// show the action hints (drawn by the view, the board itself is untouched)
+		_hints = actions;
 
 		const auto humanAction = getHumanAction(actions, mousePos);
 		if (!humanAction.has_value()) {
@@ -138,11 +135,14 @@ GameStepOutcome GameManager::gameStep(
 	printf("performing action\n");
 	_othello.performAction(action);
 	_othello.printBoard();
+	_hints.clear();
 	recordMove();
 
 	// animate AI moves (human moves appear instantly where they clicked)
 	if (!isHuman) {
 		_othello.copyBoard(transition.after);
+		transition.placedRow = std::get<0>(action);
+		transition.placedCol = std::get<1>(action);
 		_transition = transition;
 		_transitionClock.restart();
 	}
@@ -276,11 +276,11 @@ void GameManager::gameLoop() {
 				_gameView.renderTransition(_window, _transition.value());
 			}
 			else {
-				_gameView.renderGameState(_window, _othello);
+				_gameView.renderGameState(_window, _othello, _hints);
 			}
 		}
 
-		OthelloBoard& displayed = isLive() ? _othello : _history[_viewIdx];
+		const OthelloBoard& displayed = isLive() ? _othello : _history[_viewIdx];
 		_gameView.renderHistoryBar(_window, displayed, _viewIdx, _history.size() - 1, isLive());
 		_window.display();
 	}

@@ -104,3 +104,15 @@ TEST(AsyncPlayerTest, IgnoresAnswerForDifferentPosition) {
 	ASSERT_TRUE(action.has_value());
 	EXPECT_TRUE(moved.isValidAction(*action));
 }
+
+TEST(AsyncPlayerTest, ClosingDoesNotWaitOutTheTimeBudget) {
+	const auto start = std::chrono::steady_clock::now();
+	{
+		auto inner = std::make_unique<MinimaxPlayer>(Piece::Black, 1);
+		inner->setTimeBudget(std::chrono::seconds(60));
+		AsyncPlayer async(std::move(inner));
+		async.getNextAction(OthelloBoard()); // starts a 60 s search
+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	} // ~AsyncPlayer stops it
+	EXPECT_LT(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), 1.0);
+}

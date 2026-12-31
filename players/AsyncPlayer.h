@@ -18,8 +18,8 @@ private:
 public:
 	explicit AsyncPlayer(std::unique_ptr<PlayerInterface> inner);
 
-	// waits for a search that is still running
-	~AsyncPlayer() override = default;
+	// stops a search that is still running and waits for it to return
+	~AsyncPlayer() override;
 
 	std::optional<Action> getNextAction(const OthelloBoard& board) override;
 	Piece getColor() const override;

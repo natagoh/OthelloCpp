@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <vector>
 #include "../othello/OthelloBoard.h"
 #include "../players/MinimaxPlayer.h"
 
@@ -205,4 +206,249 @@ TEST(MinimaxPlayerTest, AlphaBetaMatchesPlainMinimax) {
 			game.play(*p.getNextAction(game.board()));
 		}
 	}
+}
+
+// ---- HeuristicMinimaxPlayer ----
+
+#include "../players/HeuristicMinimaxPlayer.h"
+
+namespace {
+	// exposes evaluate() for testing
+	struct HeuristicProbe : HeuristicMinimaxPlayer {
+		using HeuristicMinimaxPlayer::HeuristicMinimaxPlayer;
+		using HeuristicMinimaxPlayer::evaluate;
+	};
+}
+
+// the starting position is perfectly balanced, so every component is 0
+TEST(HeuristicMinimaxPlayerTest, StartingPositionScoresZero) {
+	HeuristicProbe probe(Piece::Black, 1);
+	EXPECT_FLOAT_EQ(probe.evaluate(OthelloBoard(), Piece::Black), 0.f);
+}
+
+// Black owns the (0,0) corner, White sits next to it on (0,1).
+// Worked out by hand from the reference implementation:
+//   p = 0 (1 disc each), f = 0 (1 frontier disc each), l = 0 (that corner is taken)
+//   d = V[0][0] - V[0][1] = 20 - (-3) = 23
+//   c = 25 * (1 - 0) = 25
+//   m: Black has 1 move (0,2), White has 0 -> 100 * 1 / 1 = 100
+//   score = 801.724 * 25 + 78.922 * 100 + 10 * 23 = 28165.3
+TEST(HeuristicMinimaxPlayerTest, HandComputedPosition) {
+	const char* rows[8] = {
+		"XO......",
+		"........",
+		"........",
+		"........",
+		"........",
+		"........",
+		"........",
+		"........",
+	};
+	const OthelloBoard board = boardFrom(rows);
+	HeuristicProbe probe(Piece::Black, 1);
+	EXPECT_NEAR(probe.evaluate(board, Piece::Black), 28165.3f, 0.05f);
+	EXPECT_NEAR(probe.evaluate(board, Piece::White), -28165.3f, 0.05f);
+}
+
+// good for me == equally bad for you, on positions from real (random) games
+TEST(HeuristicMinimaxPlayerTest, ScoreIsAntisymmetric) {
+	HeuristicProbe probe(Piece::Black, 1);
+	RandomPlayer black(Piece::Black, 5), white(Piece::White, 6);
+	Game game;
+	while (!game.isOver()) {
+		const float forBlack = probe.evaluate(game.board(), Piece::Black);
+		const float forWhite = probe.evaluate(game.board(), Piece::White);
+		EXPECT_NEAR(forBlack, -forWhite, 1e-2f) << "move " << game.moveCount();
+		RandomPlayer& p = game.currentPlayer() == Piece::Black ? black : white;
+		game.play(*p.getNextAction(game.board()));
+	}
+}
+
+TEST(HeuristicMinimaxPlayerTest, TakesCornerAndPlaysLegally) {
+	OthelloBoard cornerBoard = boardFrom(kCornerPosition);
+	for (int ply : {1, 2, 4}) {
+		HeuristicMinimaxPlayer player(Piece::Black, ply);
+		const auto action = player.getNextAction(cornerBoard);
+		ASSERT_TRUE(action.has_value());
+		EXPECT_EQ(square(*action), std::make_pair(0, 0)) << "ply " << ply;
+	}
+
+	// a full game against itself: every move legal (play() throws otherwise)
+	HeuristicMinimaxPlayer black(Piece::Black, 3), white(Piece::White, 3);
+	Game game;
+	while (!game.isOver()) {
+		HeuristicMinimaxPlayer& p = game.currentPlayer() == Piece::Black ? black : white;
+		ASSERT_NO_THROW(game.play(*p.getNextAction(game.board())));
+	}
+}
+
+// ---- endgame solving ----
+
+namespace {
+	int emptyCount(const OthelloBoard& b) {
+		const auto [x, o] = b.getScore();
+		return 64 - x - o;
+	}
+
+	// reference: plays every line to the very end, no pruning; score = result then margin
+	float exactValue(const OthelloBoard& board, Piece me, Piece toMove) {
+		const auto actions = board.getValidActions(toMove);
+		if (actions.empty()) {
+			if (board.getValidActions(getOppositeColor(toMove)).empty()) {
+				const auto [x, o] = board.getScore();
+				const int margin = me == Piece::Black ? x - o : o - x;
+				return (margin > 0 ? 1e6f : margin < 0 ? -1e6f : 0.f) + margin;
+			}
+			return exactValue(board, me, getOppositeColor(toMove));
+		}
+		const bool maximizing = toMove == me;
+		float best = maximizing ? std::numeric_limits<float>::lowest() : std::numeric_limits<float>::max();
+		for (const auto& action : actions) {
+			OthelloBoard next = board;
+			next.performAction(action);
+			const float v = exactValue(next, me, getOppositeColor(toMove));
+			best = maximizing ? std::max(best, v) : std::min(best, v);
+		}
+		return best;
+	}
+
+	float exactValueOfMove(const OthelloBoard& board, const Action& action) {
+		OthelloBoard next = board;
+		next.performAction(action);
+		const Piece me = std::get<2>(action);
+		return exactValue(next, me, getOppositeColor(me));
+	}
+
+	// positions with exactly `empties` empty squares, from seeded random games
+	std::vector<std::pair<OthelloBoard, Piece>> endgamePositions(int empties, unsigned games) {
+		std::vector<std::pair<OthelloBoard, Piece>> positions;
+		for (unsigned seed = 0; seed < games; seed++) {
+			RandomPlayer black(Piece::Black, seed), white(Piece::White, seed + 500);
+			Game game;
+			while (!game.isOver()) {
+				if (emptyCount(game.board()) == empties) {
+					positions.push_back({ game.board(), game.currentPlayer() });
+					break;
+				}
+				RandomPlayer& p = game.currentPlayer() == Piece::Black ? black : white;
+				game.play(*p.getNextAction(game.board()));
+			}
+		}
+		return positions;
+	}
+}
+
+TEST(EndgameSolveTest, SearchDepthSwitchesAtThreshold) {
+	const auto positions = endgamePositions(12, 1);
+	ASSERT_FALSE(positions.empty());
+	const OthelloBoard& twelveEmpty = positions[0].first;
+
+	MinimaxPlayer solver(Piece::Black, 4, 12);
+	EXPECT_EQ(solver.searchDepth(OthelloBoard()), 4);  // opening: normal depth
+	EXPECT_GT(solver.searchDepth(twelveEmpty), 64);    // 12 empties: to the end
+
+	MinimaxPlayer noSolve(Piece::Black, 4);            // solving off by default
+	EXPECT_EQ(noSolve.searchDepth(twelveEmpty), 4);
+	MinimaxPlayer lowThreshold(Piece::Black, 4, 11);
+	EXPECT_EQ(lowThreshold.searchDepth(twelveEmpty), 4);
+}
+
+// the solver's move must be exactly as good as the best move found by
+// exhaustive search (ties may pick a different, equally good move)
+TEST(EndgameSolveTest, SolverPlaysPerfectEndgame) {
+	int checked = 0;
+	for (int empties : {6, 8}) {
+		for (const auto& [board, toMove] : endgamePositions(empties, 6)) {
+			const auto actions = board.getValidActions(toMove);
+			float best = std::numeric_limits<float>::lowest();
+			for (const auto& a : actions) best = std::max(best, exactValueOfMove(board, a));
+
+			MinimaxPlayer plain(toMove, 1, empties);
+			HeuristicMinimaxPlayer heuristic(toMove, 1, empties);
+			EXPECT_FLOAT_EQ(exactValueOfMove(board, *plain.getNextAction(board)), best);
+			EXPECT_FLOAT_EQ(exactValueOfMove(board, *heuristic.getNextAction(board)), best);
+			checked++;
+		}
+	}
+	EXPECT_GT(checked, 6);
+}
+
+// ---- time budget ----
+
+#include <chrono>
+#include <future>
+#include <thread>
+
+namespace {
+	using Clock = std::chrono::steady_clock;
+
+	double secondsSince(Clock::time_point start) {
+		return std::chrono::duration<double>(Clock::now() - start).count();
+	}
+
+	bool isLegal(const OthelloBoard& board, Piece me, const Action& action) {
+		const auto legal = board.getValidActions(me);
+		return std::find(legal.begin(), legal.end(), action) != legal.end();
+	}
+}
+
+TEST(TimeBudgetTest, ReturnsLegalMoveWithinBudget) {
+	HeuristicMinimaxPlayer player(Piece::Black, 1);
+	player.setTimeBudget(std::chrono::milliseconds(200));
+
+	const auto start = Clock::now();
+	const auto action = player.getNextAction(OthelloBoard());
+	const double took = secondsSince(start);
+
+	ASSERT_TRUE(action.has_value());
+	EXPECT_TRUE(isLegal(OthelloBoard(), Piece::Black, *action));
+	EXPECT_GE(player.lastCompletedDepth(), 2); // the opening is cheap, it gets well past depth 1
+	EXPECT_LT(took, 0.2 + 0.3);                 // a little slack for the clock checks
+}
+
+// near the end, the budget is way more than needed: it should see the end of
+// every line, stop early, and play perfectly
+TEST(TimeBudgetTest, StopsEarlyAndSolvesEndgame) {
+	int checked = 0;
+	for (const auto& [board, toMove] : endgamePositions(8, 6)) {
+		const auto actions = board.getValidActions(toMove);
+		float best = std::numeric_limits<float>::lowest();
+		for (const auto& a : actions) best = std::max(best, exactValueOfMove(board, a));
+
+		HeuristicMinimaxPlayer player(toMove, 1); // no solveEmpties: the budget alone does it
+		player.setTimeBudget(std::chrono::seconds(30));
+		const auto start = Clock::now();
+		const auto action = player.getNextAction(board);
+		EXPECT_LT(secondsSince(start), 5.0);
+		ASSERT_TRUE(action.has_value());
+		EXPECT_FLOAT_EQ(exactValueOfMove(board, *action), best);
+		EXPECT_LE(player.lastCompletedDepth(), 2 * 8 + 1); // 8 moves left, maybe a pass before each (cap is 129)
+		checked++;
+	}
+	EXPECT_GT(checked, 3);
+}
+
+TEST(TimeBudgetTest, RequestStopEndsSearchEarly) {
+	HeuristicMinimaxPlayer player(Piece::Black, 1);
+	player.setTimeBudget(std::chrono::seconds(60));
+	const OthelloBoard board;
+
+	auto pending = std::async(std::launch::async, [&] { return player.getNextAction(board); });
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	const auto stoppedAt = Clock::now();
+	while (pending.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready) {
+		player.requestStop();
+	}
+
+	EXPECT_LT(secondsSince(stoppedAt), 0.5);
+	const auto action = pending.get();
+	ASSERT_TRUE(action.has_value());
+	EXPECT_TRUE(isLegal(board, Piece::Black, *action));
+}
+
+TEST(TimeBudgetTest, FixedDepthUnchangedWithoutBudget) {
+	// same answers as before the budget existed, and the depth is reported
+	MinimaxPlayer player(Piece::Black, 3);
+	player.getNextAction(OthelloBoard());
+	EXPECT_EQ(player.lastCompletedDepth(), 3);
 }

@@ -5,6 +5,7 @@ add_library (players_lib
 	"HumanPlayer.h" "HumanPlayer.cpp"
 	"RandomPlayer.h" "RandomPlayer.cpp"
 	"MinimaxPlayer.h" "MinimaxPlayer.cpp"
+	"HeuristicMinimaxPlayer.h" "HeuristicMinimaxPlayer.cpp"
 	"AsyncPlayer.h" "AsyncPlayer.cpp"
 )
 find_package(Threads REQUIRED)

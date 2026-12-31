@@ -20,4 +20,8 @@ public:
 
 	// called when the board square (row, col) is clicked during this player's turn
 	virtual void onSquareClicked(int /*row*/, int /*col*/) {}
+
+	// asks a getNextAction running on another thread to return as soon as it
+	// can (with its best answer so far). Players that answer instantly ignore it.
+	virtual void requestStop() {}
 };

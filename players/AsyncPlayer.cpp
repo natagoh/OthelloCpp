@@ -12,6 +12,15 @@ Piece AsyncPlayer::getColor() const {
 	return _inner->getColor();
 }
 
+AsyncPlayer::~AsyncPlayer() {
+	// don't make the window wait for a long search to finish on its own.
+	// (asked repeatedly in case the search hadn't started yet the first time)
+	while (isThinking()) {
+		_inner->requestStop();
+		_pending.wait_for(std::chrono::milliseconds(5));
+	}
+}
+
 bool AsyncPlayer::isThinking() const {
 	return _pending.valid()
 		&& _pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
@@ -29,6 +38,9 @@ std::optional<Action> AsyncPlayer::getNextAction(const OthelloBoard& board) {
 	}
 
 	if (isThinking()) {
+		if (_pendingBoard != board) {
+			_inner->requestStop(); // position changed, its answer will be thrown away
+		}
 		return std::nullopt;
 	}
 

@@ -34,3 +34,12 @@ target_link_libraries(
 add_test(othello_board_gtest othello_board_test)
 add_test(othello_get_actions_gtest othello_get_actions_test)
 
+
+add_executable(minimax_player_test MinimaxPlayerTest.cpp)
+target_link_libraries(
+  minimax_player_test
+  PRIVATE
+  GTest::GTest
+  players_lib
+)
+add_test(minimax_player_gtest minimax_player_test)

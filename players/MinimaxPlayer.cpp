@@ -1,110 +1,113 @@
 #include "MinimaxPlayer.h"
+#include <algorithm>
 #include <limits>
 
 namespace {
 	std::vector<std::vector<float>> boardWeights{
-		{1.01, -0.43, 0.38, 0.07, 0.00, 0.42, -0.20, 1.02},
-		{-0.27, -0.74, -0.16, -0.14, -0.13, -0.25, -0.65, -0.39},
-		{0.56, -0.30, 0.12, 0.05, -0.04, 0.07, -0.15, 0.48},
-		{0.01, -0.08, 0.01, -0.01, -0.04, -0.02, -0.12, 0.03},
-		{-0.10, -0.08, 0.01, -0.01, -0.03, 0.02, -0.04, -0.20},
-		{0.59, -0.23, 0.06, 0.01, 0.04, 0.06, -0.19, 0.35},
-		{-0.06, -0.55, -0.18, -0.08, -0.15, -0.31, -0.82, -0.58},
-		{0.96, -0.42, 0.67, -0.02, -0.03, 0.81, -0.51, 1.01}
+		{1.01f, -0.43f, 0.38f, 0.07f, 0.00f, 0.42f, -0.20f, 1.02f},
+		{-0.27f, -0.74f, -0.16f, -0.14f, -0.13f, -0.25f, -0.65f, -0.39f},
+		{0.56f, -0.30f, 0.12f, 0.05f, -0.04f, 0.07f, -0.15f, 0.48f},
+		{0.01f, -0.08f, 0.01f, -0.01f, -0.04f, -0.02f, -0.12f, 0.03f},
+		{-0.10f, -0.08f, 0.01f, -0.01f, -0.03f, 0.02f, -0.04f, -0.20f},
+		{0.59f, -0.23f, 0.06f, 0.01f, 0.04f, 0.06f, -0.19f, 0.35f},
+		{-0.06f, -0.55f, -0.18f, -0.08f, -0.15f, -0.31f, -0.82f, -0.58f},
+		{0.96f, -0.42f, 0.67f, -0.02f, -0.03f, 0.81f, -0.51f, 1.01f}
 	};
 
-	// evaluate the board state based on the color 
-	float evaluateBoard(const Piece (&board)[8][8], const Piece& color) {
+	// strips the "new piece" / hint markers so NewBlack counts as Black, etc.
+	Piece reducedColor(const Piece p) {
+		switch (p) {
+		case Piece::NewBlack: return Piece::Black;
+		case Piece::NewWhite: return Piece::White;
+		case Piece::Possible: return Piece::Empty;
+		default: return p;
+		}
+	}
+
+	// evaluate the board state from the perspective of `color`
+	float evaluateBoard(OthelloBoard& othello, const Piece color) {
+		Piece board[8][8];
+		othello.copyBoard(board);
+
 		float score = 0;
 		for (int i = 0; i < 8; i++) {
 			for (int j = 0; j < 8; j++) {
-				if (board[i][j] != color) {
-					continue;
+				// include the just-placed piece (NewBlack/NewWhite)
+				if (reducedColor(board[i][j]) == color) {
+					score += boardWeights[i][j];
 				}
-				score += boardWeights[i][j];
 			}
 		}
 		return score;
 	}
 
-	float evaluateAction(OthelloBoard& othello, const Action& action, const Piece& color) {
-		// save initial board state
-		Piece board[8][8];
-		othello.copyBoard(board);
-
-		// get board state after action
-		othello.performAction(action);
-
-		Piece newBoard[8][8];
-		othello.copyBoard(newBoard);
-
-		// reset board state to before action
-		othello.setBoard(board);
-
-		return evaluateBoard(newBoard, color);
-	}
-
 	// TODO: consolidate with Othello Piece utilities
-	Piece getOppositeColor(const Piece& pieceColor) {
+	Piece getOppositeColor(const Piece pieceColor) {
 		return pieceColor == Piece::White ? Piece::Black : Piece::White;
 	}
 
-	// Opponent turn: find the action that minimizes the board heuristic score
-	float minimize(OthelloBoard& othello, const Piece& color) {
-		Piece initialBoard[8][8];
-		othello.copyBoard(initialBoard);
+	// Opponent turn: the opponent picks the reply that minimizes OUR score.
+	// `othello` is a position where it is the opponent's move.
+	float minimize(OthelloBoard& othello, const Piece color) {
+		const auto actions = othello.getValidActions((char)getOppositeColor(color));
+		if (actions.empty()) {
+			// opponent has to pass, score the position as it stands
+			return evaluateBoard(othello, color);
+		}
 
-		// find the action that minimizes the board heuristic state
 		float minScore = std::numeric_limits<float>::max();
-		const auto oppositeColor = getOppositeColor(color);
-		const auto actions = othello.getValidActions((char)oppositeColor);
-		for (const auto action : actions) {
-			othello.performAction(action);
-
-			float score = evaluateAction(othello, action, oppositeColor);
-			minScore = std::min(score, minScore);
-
-			// reset othello board state to before action was performed
-			othello.setBoard(initialBoard);
+		for (const auto& action : actions) {
+			OthelloBoard next = othello;
+			next.performAction(action);
+			minScore = std::min(minScore, evaluateBoard(next, color));
 		}
 		return minScore;
 	}
 
-
-	// Player turn: find the action that maximizes the board heuristic score
-	std::optional<Action> maximize(OthelloBoard& othello, const Piece& color) {
-		Piece initialBoard[8][8];
-		othello.copyBoard(initialBoard);
-
-		float maxScore = std::numeric_limits<float>::min();
+	// Player turn: pick the move whose worst-case opponent reply is best for us (2 ply)
+	std::optional<Action> maximize(OthelloBoard& othello, const Piece color) {
 		const auto actions = othello.getValidActions((char)color);
 		if (actions.empty()) {
 			return std::nullopt;
 		}
 
+		// lowest(), not min(): min() is the smallest *positive* float
+		float maxScore = std::numeric_limits<float>::lowest();
 		auto bestAction = actions[0];
-		for (const auto action : actions) {
-			// othello board state after performing action
-			othello.performAction(action);
+		for (const auto& action : actions) {
+			OthelloBoard next = othello;
+			next.performAction(action);
 
-			float minimizerScore = minimize(othello, color);
-			if (minimizerScore > maxScore) {
-				maxScore = minimizerScore;
+			const float score = minimize(next, color);
+			if (score > maxScore) {
+				maxScore = score;
 				bestAction = action;
 			}
-
-			// reset othello board state to before action was performed
-			othello.setBoard(initialBoard);
 		}
 		return bestAction;
 	}
 
+	// 1 ply: pick the move with the best immediate score
+	std::optional<Action> greedy(OthelloBoard& othello, const Piece color) {
+		const auto actions = othello.getValidActions((char)color);
+		if (actions.empty()) {
+			return std::nullopt;
+		}
 
-	// 2 ply minimax
-	std::optional<Action> minimax(OthelloBoard& othello, const Piece& color, const int ply) {
-		return maximize(othello, color);
+		float highestScore = std::numeric_limits<float>::lowest();
+		auto bestAction = actions[0];
+		for (const auto& action : actions) {
+			OthelloBoard next = othello;
+			next.performAction(action);
+
+			const float score = evaluateBoard(next, color);
+			if (score > highestScore) {
+				highestScore = score;
+				bestAction = action;
+			}
+		}
+		return bestAction;
 	}
-
 
 } // namespace
 
@@ -118,29 +121,8 @@ Piece MinimaxPlayer::getColor() {
 
 // returns minimax action
 std::optional<Action> MinimaxPlayer::getNextAction(OthelloBoard& othello) {
-	if (_ply == 2) {
-		return minimax(othello, _color, 2);
+	if (_ply >= 2) {
+		return maximize(othello, _color);
 	}
-	
-	// 1 ply minimax
-	Piece board[8][8];
-	othello.copyBoard(board);
-
-	const auto currentPlayer = _color;
-	const auto actions = othello.getValidActions((char)currentPlayer);
-
-	if (actions.empty()) {
-		return std::nullopt;
-	}
-
-	// 1ply minimax: pick action with highest heuristic score
-	float highestScore = 0;
-	Action bestAction = actions[0];
-	for (const auto action : actions) {
-		float score = evaluateAction(othello, action, currentPlayer);
-		if (score > highestScore) {
-			bestAction = action;
-		}
-	}
-	return bestAction;	
+	return greedy(othello, _color);
 }

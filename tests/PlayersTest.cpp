@@ -59,3 +59,48 @@ TEST(RandomPlayerTest, PlaysLegalGamesToCompletion) {
 		EXPECT_LE(b + w, 64);
 	}
 }
+
+// ---- AsyncPlayer ----
+
+#include <chrono>
+#include <thread>
+#include "../players/AsyncPlayer.h"
+#include "../players/MinimaxPlayer.h"
+
+namespace {
+	// polls like the game loop does, until a move comes back or we give up
+	std::optional<Action> pollUntilReady(PlayerInterface& player, const OthelloBoard& board) {
+		for (int i = 0; i < 2000; i++) {
+			if (auto action = player.getNextAction(board)) return action;
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		}
+		return std::nullopt;
+	}
+}
+
+TEST(AsyncPlayerTest, ReturnsSameMoveAsWrappedPlayer) {
+	OthelloBoard board;
+	MinimaxPlayer direct(Piece::Black, 3);
+	AsyncPlayer async(std::make_unique<MinimaxPlayer>(Piece::Black, 3));
+
+	EXPECT_EQ(async.getColor(), Piece::Black);
+	EXPECT_FALSE(async.isHuman());
+	EXPECT_FALSE(async.getNextAction(board).has_value()); // first poll only starts the search
+	EXPECT_EQ(pollUntilReady(async, board), direct.getNextAction(board));
+}
+
+TEST(AsyncPlayerTest, IgnoresAnswerForDifferentPosition) {
+	OthelloBoard start;
+	OthelloBoard moved = start;
+	moved.performAction(std::make_tuple(2, 3, Piece::Black));
+
+	AsyncPlayer async(std::make_unique<MinimaxPlayer>(Piece::White, 2));
+	async.getNextAction(start); // search starts for `start`
+	while (async.isThinking()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+
+	// asked about a different board: the stale answer is dropped, a new search starts
+	EXPECT_FALSE(async.getNextAction(moved).has_value());
+	const auto action = pollUntilReady(async, moved);
+	ASSERT_TRUE(action.has_value());
+	EXPECT_TRUE(moved.isValidAction(*action));
+}

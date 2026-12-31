@@ -5,5 +5,7 @@ add_library (players_lib
 	"HumanPlayer.h" "HumanPlayer.cpp"
 	"RandomPlayer.h" "RandomPlayer.cpp"
 	"MinimaxPlayer.h" "MinimaxPlayer.cpp"
+	"AsyncPlayer.h" "AsyncPlayer.cpp"
 )
-target_link_libraries(players_lib PUBLIC othello_lib)
+find_package(Threads REQUIRED)
+target_link_libraries(players_lib PUBLIC othello_lib Threads::Threads)

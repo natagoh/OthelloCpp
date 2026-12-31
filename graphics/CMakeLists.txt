@@ -9,10 +9,10 @@ option(BUILD_SHARED_LIBS "Build shared libraries" OFF)
 include(FetchContent)
 FetchContent_Declare(SFML
     GIT_REPOSITORY https://github.com/SFML/SFML.git
-    GIT_TAG 2.6.x)
+    GIT_TAG 2.6.1) # pinned release so builds are reproducible
 FetchContent_MakeAvailable(SFML)
 
-add_executable(graphics "main.cpp" "GameManager.cpp" "GameManager.h" "GameView.cpp" "GameView.h")
+add_executable(graphics "main.cpp" "GameManager.cpp" "GameManager.h" "GameView.cpp" "GameView.h" "Assets.cpp" "Assets.h")
 target_link_libraries(
     graphics 
         PRIVATE sfml-graphics
@@ -29,16 +29,11 @@ if(WIN32)
 endif()
 
 
-#target_include_directories(graphics PRIVATE shaders)
-#install(DIRECTORY shaders DESTINATION .)
-
 add_custom_command(
          TARGET graphics PRE_BUILD
          COMMAND ${CMAKE_COMMAND} -E copy_directory              
-             ${CMAKE_SOURCE_DIR}/graphics/shaders $<TARGET_FILE_DIR:graphics>/shaders
-         COMMENT "Copying shaders to \/bin" VERBATIM
+             ${CMAKE_SOURCE_DIR}/graphics/assets $<TARGET_FILE_DIR:graphics>/assets
+         COMMENT "Copying assets to \/bin" VERBATIM
  )
-
-# ADD_DEPENDENCIES ( graphics copy_shader_files )
 
 install(TARGETS graphics)

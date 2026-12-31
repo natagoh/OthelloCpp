@@ -7,6 +7,7 @@
 #include "../othello/OthelloBoard.h"
 #include "SFML/Graphics/RenderTarget.hpp"
 #include "SFML/Graphics/RenderTexture.hpp"
+#include <SFML/Graphics/Shader.hpp>
 
 // board states before and after a move, plus how far along the animation is (0..1)
 struct MoveTransition {
@@ -26,6 +27,13 @@ private:
 	const float _historyBarHeight;
 	const float _buttonSize;
 	sf::Font _font;
+
+	// game-over blur: loaded on first use, then reused every frame
+	sf::Shader _blurShader;
+	sf::RenderTexture _boardTexture;
+	bool _blurInitialized = false;
+	bool _blurAvailable = false;
+	bool ensureBlurResources();
 
 	void drawGameGrid(sf::RenderTarget &renderTarget);
 	void drawPiece(
@@ -65,10 +73,10 @@ public:
 	// moveIdx: index of the displayed snapshot (0 = start position), moveCount: number of moves played
 	void renderHistoryBar(sf::RenderWindow& window, const OthelloBoard& displayed, size_t moveIdx, size_t moveCount, bool isLive);
 
-	const sf::FloatRect getPrevButtonRect();
-	const sf::FloatRect getNextButtonRect();
+	sf::FloatRect getPrevButtonRect() const;
+	sf::FloatRect getNextButtonRect() const;
 
-	const float getBoardSquareSize();
-	const float getBoardSize();
-	const float getWindowHeight();
+	float getBoardSquareSize() const;
+	float getBoardSize() const;
+	float getWindowHeight() const;
 };

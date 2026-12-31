@@ -1,4 +1,5 @@
 #include "GameView.h"
+#include "Assets.h"
 #include "SFML/Graphics/RenderTarget.hpp"
 #include "SFML/Graphics/RenderWindow.hpp"
 #include "SFML/Graphics/Shader.hpp"
@@ -40,30 +41,30 @@ GameView::GameView() :
 	_boardSize(8 * _boardSquareSize),
 	_historyBarHeight(64.f),
 	_buttonSize(40.f) {
-	if (!_font.loadFromFile("shaders/RobotoMono-Regular.ttf")) {
+	if (!_font.loadFromFile(assetPath("RobotoMono-Regular.ttf"))) {
 		printf("[Error] unable to load font from file\n");
 	}
 }
 
-const float GameView::getWindowHeight() {
+float GameView::getWindowHeight() const {
 	return _boardSize + _historyBarHeight;
 }
 
-const sf::FloatRect GameView::getPrevButtonRect() {
+sf::FloatRect GameView::getPrevButtonRect() const {
 	const float pad = (_historyBarHeight - _buttonSize) / 2;
 	return sf::FloatRect(pad * 2, _boardSize + pad, _buttonSize, _buttonSize);
 }
 
-const sf::FloatRect GameView::getNextButtonRect() {
+sf::FloatRect GameView::getNextButtonRect() const {
 	const float pad = (_historyBarHeight - _buttonSize) / 2;
 	return sf::FloatRect(_boardSize - pad * 2 - _buttonSize, _boardSize + pad, _buttonSize, _buttonSize);
 }
 
-const float GameView::getBoardSize() {
+float GameView::getBoardSize() const {
 	return _boardSize;
 }
 
-const float GameView::getBoardSquareSize() {
+float GameView::getBoardSquareSize() const {
 	return _boardSquareSize;
 }
 
@@ -169,59 +170,49 @@ void GameView::drawArrowButton(sf::RenderTarget& renderTarget, const sf::FloatRe
 }
 
 
-void GameView::renderGameOver(sf::RenderWindow& window, const OthelloBoard& othello) {
-	// std::cout << std::filesystem::current_path() << std::endl;
+bool GameView::ensureBlurResources() {
+	if (_blurInitialized) {
+		return _blurAvailable;
+	}
+	_blurInitialized = true;
 
-	// initialize shader
-	sf::Shader shader = sf::Shader{};
 	if (!sf::Shader::isAvailable()) {
 		std::cerr << "Shader not available\n";
-		return;
+		return false;
 	}
-	/*
-   if (!shader.loadFromFile("shaders/GaussianBlur.frag", sf::Shader::Fragment)) {
-	   std::cerr << "Couldn't load fragment shader\n";
-	   return;
-   }
-   shader.setUniform("blurOffset", sf::Glsl::Vec2{ sf::Vector2f(5.f, 10.f) });
-   shader.setUniform("texture", sf::Shader::CurrentTexture);
-   */
-
-   //
-	if (!shader.loadFromFile("shaders/Blur.frag", sf::Shader::Fragment)) {
+	if (!_blurShader.loadFromFile(assetPath("Blur.frag"), sf::Shader::Fragment)) {
 		std::cerr << "Couldn't load fragment shader\n";
-		return;
+		return false;
 	}
-	shader.setUniform("blurSize", 1);
-	shader.setUniform("texture", sf::Shader::CurrentTexture);
+	_blurShader.setUniform("blurSize", 1);
+	_blurShader.setUniform("texture", sf::Shader::CurrentTexture);
 
-	// shader settings
-	sf::BlendMode blendPremultiplied = sf::BlendMode(sf::BlendMode::One, sf::BlendMode::OneMinusSrcAlpha);
-
-	sf::RenderStates statesBlur;
-	statesBlur.blendMode = blendPremultiplied;
-	statesBlur.shader = &shader;
-
-	sf::RenderStates statesPremultiplied;
-	statesPremultiplied.blendMode = blendPremultiplied;
-
-
-	// draw game state to render texture
-	sf::RenderTexture renderTexture;
-	if (!renderTexture.create(
+	if (!_boardTexture.create(
 		static_cast<unsigned>(std::lround(_boardSize)),
 		static_cast<unsigned>(std::lround(_boardSize))
 	)) {
-		printf("Error creating render texture\n");
+		std::cerr << "Error creating render texture\n";
+		return false;
 	}
-	drawGameState(renderTexture, othello);
 
-	// draw render texture to window
-	renderTexture.display();
-	const sf::Texture& windowTexture = renderTexture.getTexture();
-	sf::Sprite windowSprite(windowTexture);
-	window.draw(windowSprite, statesBlur);
+	_blurAvailable = true;
+	return true;
+}
 
+void GameView::renderGameOver(sf::RenderWindow& window, const OthelloBoard& othello) {
+	// draw the board blurred behind the score panel (plain board if blur isn't available)
+	if (ensureBlurResources()) {
+		sf::RenderStates statesBlur;
+		statesBlur.blendMode = sf::BlendMode(sf::BlendMode::One, sf::BlendMode::OneMinusSrcAlpha);
+		statesBlur.shader = &_blurShader;
+
+		drawGameState(_boardTexture, othello);
+		_boardTexture.display();
+		window.draw(sf::Sprite(_boardTexture.getTexture()), statesBlur);
+	}
+	else {
+		drawGameState(window, othello);
+	}
 
 	// draw score count window
 	const int winnerTextSize = 36;

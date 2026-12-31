@@ -1,4 +1,5 @@
 #include "GameManager.h"
+#include "Assets.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -30,7 +31,7 @@ GameManager::GameManager(std::unique_ptr<PlayerInterface> blackPlayer, std::uniq
 
 	// set window icon
 	sf::Image icon;
-	if (icon.loadFromFile("shaders/othello_icon.png")) {
+	if (icon.loadFromFile(assetPath("othello_icon.png"))) {
 		const sf::Vector2u iconSize = icon.getSize();
 		_window.setIcon(iconSize.x, iconSize.y, icon.getPixelsPtr());
 	}

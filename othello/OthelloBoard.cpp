@@ -3,6 +3,8 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <stdexcept>
+#include <string>
 
 namespace {
 	bool inRange(int i, int j) {
@@ -66,44 +68,52 @@ void OthelloBoard::copyBoard(Piece dest[][8]) const {
 }
 
 std::vector<Action> OthelloBoard::getValidActions(Piece player) const {
-	const Piece opponent = getOppositeColor(player);
-
-	std::vector<Action> actions;
-	if (opponent == Piece::Empty) {
-		return actions;
-	}
-
 	// an empty square is a valid move if, in some direction, it is followed by
 	// one or more opponent pieces and then one of the player's pieces
+	std::vector<Action> actions;
 	for (int row = 0; row < 8; row++) {
 		for (int col = 0; col < 8; col++) {
-			if (_board[row][col] != Piece::Empty) {
-				continue;
-			}
-
-			for (const auto& dir : kDirections) {
-				int r = row + dir[0];
-				int c = col + dir[1];
-				bool sawOpponent = false;
-				while (inRange(r, c) && _board[r][c] == opponent) {
-					r += dir[0];
-					c += dir[1];
-					sawOpponent = true;
-				}
-				if (sawOpponent && inRange(r, c) && _board[r][c] == player) {
-					actions.push_back(std::make_tuple(row, col, player));
-					break; // one direction is enough, don't add the square twice
-				}
+			const Action action = std::make_tuple(row, col, player);
+			if (isValidAction(action)) {
+				actions.push_back(action);
 			}
 		}
 	}
-
 	return actions;
+}
+
+bool OthelloBoard::isValidAction(const Action& action) const {
+	const auto [row, col, pieceColor] = action;
+	const Piece opponent = getOppositeColor(pieceColor);
+	if (!inRange(row, col) || _board[row][col] != Piece::Empty || opponent == Piece::Empty) {
+		return false;
+	}
+
+	for (const auto& dir : kDirections) {
+		int r = row + dir[0];
+		int c = col + dir[1];
+		bool sawOpponent = false;
+		while (inRange(r, c) && _board[r][c] == opponent) {
+			r += dir[0];
+			c += dir[1];
+			sawOpponent = true;
+		}
+		if (sawOpponent && inRange(r, c) && _board[r][c] == pieceColor) {
+			return true;
+		}
+	}
+	return false;
 }
 
 void OthelloBoard::performAction(const Action& action) {
 	const auto [row, col, pieceColor] = action;
 	const Piece oppositeColor = getOppositeColor(pieceColor);
+
+	if (!isValidAction(action)) {
+		throw std::invalid_argument(
+			"illegal move: (" + std::to_string(row) + ", " + std::to_string(col) + ") for " + (char)pieceColor
+		);
+	}
 
 	// search all eight directions for opposite color pieces to flip
 	for (const auto& dir : kDirections) {
@@ -138,6 +148,10 @@ std::optional<std::pair<int, int>> OthelloBoard::getLastMove() const {
 bool OthelloBoard::gameOver() const {
 	// the game is over when neither player can move (this includes a full board)
 	return getValidActions(Piece::Black).empty() && getValidActions(Piece::White).empty();
+}
+
+bool OthelloBoard::operator==(const OthelloBoard& other) const {
+	return std::memcmp(_board, other._board, sizeof(_board)) == 0;
 }
 
 std::tuple<int, int> OthelloBoard::getScore() const {

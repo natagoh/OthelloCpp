@@ -1,11 +1,9 @@
-﻿# CMakeList.txt : CMake project for OthelloCpp, include source and define
-# project specific logic here.
-#
-cmake_minimum_required (VERSION 3.8)
+cmake_minimum_required (VERSION 3.16)
 
-# Add source to this project's executable.
-add_executable (othello "OthelloCpp.cpp" "OthelloCpp.h" "OthelloBoard.cpp" "OthelloBoard.h")
+# game rules: board and game state, no graphics
+add_library (othello_lib "OthelloBoard.cpp" "OthelloBoard.h" "Game.cpp" "Game.h")
+target_include_directories (othello_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-add_library (othello_lib "OthelloBoard.cpp" "OthelloBoard.h")
-
-# TODO: Add tests and install targets if needed.
+# console demo, plays a random game
+add_executable (othello "OthelloCpp.cpp" "OthelloCpp.h")
+target_link_libraries (othello PRIVATE othello_lib)

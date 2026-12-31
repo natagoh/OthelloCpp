@@ -43,3 +43,11 @@ target_link_libraries(
   players_lib
 )
 add_test(minimax_player_gtest minimax_player_test)
+
+add_executable(game_test GameTest.cpp)
+target_link_libraries(game_test PRIVATE GTest::GTest othello_lib)
+add_test(game_gtest game_test)
+
+add_executable(players_test PlayersTest.cpp)
+target_link_libraries(players_test PRIVATE GTest::GTest players_lib)
+add_test(players_gtest players_test)

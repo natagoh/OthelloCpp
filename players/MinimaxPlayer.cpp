@@ -95,18 +95,16 @@ namespace {
 
 } // namespace
 
-MinimaxPlayer::MinimaxPlayer(const Piece& color, const int ply) : _color(color), _ply(ply) {}
+MinimaxPlayer::MinimaxPlayer(Piece color, int ply) : _color(color), _ply(ply) {}
 
-MinimaxPlayer::~MinimaxPlayer() {}
-
-Piece MinimaxPlayer::getColor() {
+Piece MinimaxPlayer::getColor() const {
 	return _color;
 }
 
 // returns minimax action
-std::optional<Action> MinimaxPlayer::getNextAction(OthelloBoard& othello) {
+std::optional<Action> MinimaxPlayer::getNextAction(const OthelloBoard& board) {
 	if (_ply >= 2) {
-		return maximize(othello, _color);
+		return maximize(board, _color);
 	}
-	return greedy(othello, _color);
+	return greedy(board, _color);
 }

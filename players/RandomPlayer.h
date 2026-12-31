@@ -1,21 +1,19 @@
 #pragma once
 
 #include "PlayerInterface.h"
-#include <vector>
+#include <random>
 
-// Player interface
+// Plays a uniformly random legal move. Pass a seed for reproducible games
+// (e.g. in tests); by default it is seeded from std::random_device.
 class RandomPlayer : public PlayerInterface {
-
 private:
 	Piece _color;
+	std::mt19937 _rng;
 
 public:
-	// initializes a player with the given color
-	RandomPlayer(const Piece& color);
-	~RandomPlayer();
+	explicit RandomPlayer(Piece color);
+	RandomPlayer(Piece color, std::mt19937::result_type seed);
 
-	// gets the action to perform at the current game state
-	std::optional<Action> getNextAction(OthelloBoard &othello);
-
-	Piece getColor();
+	std::optional<Action> getNextAction(const OthelloBoard& board) override;
+	Piece getColor() const override;
 };

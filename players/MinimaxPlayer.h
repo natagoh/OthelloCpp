@@ -3,7 +3,8 @@
 #include "PlayerInterface.h"
 #include <vector>
 
-// Player interface
+// Picks moves by searching ahead `ply` moves and scoring positions with a
+// square-weight table.
 class MinimaxPlayer : public PlayerInterface {
 
 private:
@@ -11,12 +12,8 @@ private:
 	int _ply;
 
 public:
-	// initializes a player with the given color
-	MinimaxPlayer(const Piece& color, const int ply);
-	~MinimaxPlayer();
+	MinimaxPlayer(Piece color, int ply);
 
-	// gets the action to perform at the current game state
-	std::optional<Action> getNextAction(OthelloBoard& othello);
-
-	Piece getColor();
+	std::optional<Action> getNextAction(const OthelloBoard& board) override;
+	Piece getColor() const override;
 };

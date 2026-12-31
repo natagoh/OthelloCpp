@@ -1,70 +1,47 @@
 #pragma once
 
-#include "../othello/OthelloBoard.h"
-#include "GameView.h"
-#include "../players/PlayerInterface.h"
-
+#include <memory>
 #include <optional>
 #include <SFML/Graphics.hpp>
 
-/*
-struct Player {
-	Piece color;
+#include "../othello/Game.h"
+#include "../players/PlayerInterface.h"
+#include "GameView.h"
 
-	Player(Piece color) : color(color) {}
-};
-*/
-
-enum class GameStepOutcome {
-	Action,		// player finished their turn, supplied an action
-	Pending,	// still waiting for player to finish their turn and supply an action
-};
-
-
+// Connects the window to the game: turns input into moves, asks the current
+// player for its move each frame, and draws the result. The rules live in
+// Game, the move choice in the players, the drawing in GameView.
 class GameManager {
+public:
+	GameManager(std::unique_ptr<PlayerInterface> blackPlayer, std::unique_ptr<PlayerInterface> whitePlayer);
+
+	// runs until the window is closed
+	void gameLoop();
+
 private:
-	// black goes first
-	OthelloBoard _othello;
-	sf::RenderWindow _window;
+	Game _game;
+	std::unique_ptr<PlayerInterface> _blackPlayer;
+	std::unique_ptr<PlayerInterface> _whitePlayer;
+
 	GameView _gameView;
-	sf::Clock _clock;
-	bool _useOpponentDelay;
+	sf::RenderWindow _window;
 
-	// move history: _history[0] is the start position, _history[i] is the board after move i
-	std::vector<OthelloBoard> _history;
-	// which snapshot is being shown; the game only advances when viewing the latest one
-	size_t _viewIdx;
-
-	// legal moves to highlight for the human player (UI state, not part of the board)
-	std::vector<Action> _hints;
+	// which history snapshot is shown; the game only advances when viewing the latest one
+	size_t _viewIdx = 0;
 
 	// animation for the most recent AI move
 	std::optional<MoveTransition> _transition;
 	sf::Clock _transitionClock;
 	static constexpr float kTransitionSeconds = 0.6f;
 
+	PlayerInterface& currentPlayer();
 	bool isLive() const;
-	void recordMove();
 	void stepHistory(int delta);
 
-	// gets action for human turn out of possible actions provided
-	const std::optional<Action> getHumanAction(
-		std::vector<Action> actions, 
-		std::optional<sf::Vector2i> mousePos
-	);
-	const std::optional<sf::Vector2i> getMouseClickPos();
+	void handleEvents();
+	void handleBoardClick(int x, int y);
 
-	GameStepOutcome gameStep(
-		std::shared_ptr<PlayerInterface> player,
-		bool isHuman = false, 
-		const std::optional<sf::Vector2i> &mousePos = std::nullopt
-	);
-	
-	void pollWindowEvent();
-
-public:
-	GameManager(OthelloBoard &othello);
-
-	void gameLoop();
-
+	// advances the game by one move if the current player is ready
+	void update();
+	void render();
 };

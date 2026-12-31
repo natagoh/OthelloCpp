@@ -3,13 +3,21 @@
 #include <optional>
 #include "../othello/OthelloBoard.h"
 
-// Player interface
+// A player in the game. The game loop calls getNextAction() once per frame
+// while it is this player's turn, so a player can take as many frames as it
+// needs (waiting for a click, thinking on a background thread, ...).
 class PlayerInterface {
 public:
-	// initializes a player with the given color
 	virtual ~PlayerInterface() = default;
 
-	// gets the action to perform at the current game state
-	virtual std::optional<Action> getNextAction(OthelloBoard &othello) = 0;
-	virtual Piece getColor() = 0;
+	// returns the move to play, or nullopt if the player isn't ready yet
+	virtual std::optional<Action> getNextAction(const OthelloBoard& board) = 0;
+
+	virtual Piece getColor() const = 0;
+
+	// human players get move hints and their moves aren't animated
+	virtual bool isHuman() const { return false; }
+
+	// called when the board square (row, col) is clicked during this player's turn
+	virtual void onSquareClicked(int /*row*/, int /*col*/) {}
 };

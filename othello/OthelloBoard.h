@@ -45,7 +45,11 @@ public:
 	// gets all of the valid actions for the given player, each square at most once
 	std::vector<Action> getValidActions(Piece player) const;
 
-	// flips pieces given a valid action
+	// true if placing the action's piece at its square captures at least one piece
+	bool isValidAction(const Action &action) const;
+
+	// places the piece and flips captured pieces
+	// throws std::invalid_argument if the action is not a legal move
 	void performAction(const Action &action);
 
 	// (row, col) of the most recently placed piece, if any
@@ -56,5 +60,9 @@ public:
 
 	// returns tuple of (black, white) scores
 	std::tuple<int, int> getScore() const;
+
+	// compares square contents only (ignores the last-move marker)
+	bool operator==(const OthelloBoard &other) const;
+	bool operator!=(const OthelloBoard &other) const { return !(*this == other); }
 
 };

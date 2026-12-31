@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include "../othello/OthelloBoard.h"
+#include <stdexcept>
 
 
 TEST(OthelloBoardTest, LastMoveTracksPlacedPiece) {
@@ -166,4 +167,15 @@ TEST(OthelloBoardTest, TestPerformAction2) {
 			EXPECT_EQ(boardAfterAction[i][j], expectedBoard[i][j]);
 		}
 	}
+}
+
+TEST(OthelloBoardTest, PerformActionRejectsIllegalMoves) {
+	OthelloBoard othello;
+	const OthelloBoard before = othello;
+	EXPECT_THROW(othello.performAction(std::make_tuple(0, 0, Piece::Black)), std::invalid_argument); // captures nothing
+	EXPECT_THROW(othello.performAction(std::make_tuple(3, 3, Piece::Black)), std::invalid_argument); // occupied
+	EXPECT_THROW(othello.performAction(std::make_tuple(8, 0, Piece::Black)), std::invalid_argument); // off board
+	EXPECT_THROW(othello.performAction(std::make_tuple(2, 3, Piece::Empty)), std::invalid_argument); // not a color
+	EXPECT_EQ(othello, before);
+	EXPECT_FALSE(othello.getLastMove().has_value());
 }

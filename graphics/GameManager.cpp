@@ -2,17 +2,24 @@
 #include <SFML/Window/Mouse.hpp>
 #include "../players/RandomPlayer.h"
 #include "../players/MinimaxPlayer.h"
+#include <algorithm>
+#include <cmath>
 
 GameManager::GameManager(OthelloBoard& othello) :
 	_useOpponentDelay(true),
 	_othello(othello),
-	_gameView(GameView()) {
+	_gameView(GameView()),
+	_viewIdx(0) {
 	const float boardSize = _gameView.getBoardSize();
 	sf::ContextSettings settings;
 	settings.antialiasingLevel = 4;
 
 	_window.create(
-		sf::VideoMode(boardSize, boardSize, 32),
+		sf::VideoMode(
+			static_cast<unsigned>(std::lround(boardSize)),
+			static_cast<unsigned>(std::lround(_gameView.getWindowHeight())),
+			32
+		),
 		"Othello",
 		sf::Style::Titlebar | sf::Style::Close,
 		settings
@@ -24,14 +31,40 @@ GameManager::GameManager(OthelloBoard& othello) :
 	icon.loadFromFile("shaders/othello_icon.png");
 	const sf::Vector2u iconSize = icon.getSize();
 	_window.setIcon(iconSize.x, iconSize.y, icon.getPixelsPtr());
+
+	_history.push_back(_othello);
+}
+
+bool GameManager::isLive() const {
+	return _viewIdx + 1 == _history.size();
+}
+
+void GameManager::recordMove() {
+	const bool wasLive = isLive();
+	OthelloBoard snapshot = _othello;
+	snapshot.clearSpecialPieces(true); // keep the last-move marker, drop hints
+	_history.push_back(snapshot);
+	if (wasLive) {
+		_viewIdx = _history.size() - 1;
+	}
+}
+
+void GameManager::stepHistory(int delta) {
+	const long long target = (long long)_viewIdx + delta;
+	const long long last = (long long)_history.size() - 1;
+	const size_t newIdx = (size_t)std::max(0LL, std::min(last, target));
+	if (newIdx != _viewIdx) {
+		_viewIdx = newIdx;
+		_transition.reset(); // don't resume a stale animation
+	}
 }
 
 const std::optional<sf::Vector2i> GameManager::getMouseClickPos() {
 	if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left)) {
 		sf::Vector2i position = sf::Mouse::getPosition(_window);
 		const float boardSquareSize = _gameView.getBoardSquareSize();
-		const int row = position.y / boardSquareSize;
-		const int col = position.x / boardSquareSize;
+		const int row = static_cast<int>(std::floor(position.y / boardSquareSize));
+		const int col = static_cast<int>(std::floor(position.x / boardSquareSize));
 		printf("mouse board pos row: %i, col: %i\n", row, col);
 		return position;
 	}
@@ -48,8 +81,8 @@ const std::optional<Action> GameManager::getHumanAction(
 
 	sf::Vector2i position = sf::Mouse::getPosition(_window);
 	const float boardSquareSize = _gameView.getBoardSquareSize();
-	const int row = mousePos.value().y / boardSquareSize;
-	const int col = mousePos.value().x / boardSquareSize;
+	const int row = static_cast<int>(std::floor(mousePos.value().y / boardSquareSize));
+	const int col = static_cast<int>(std::floor(mousePos.value().x / boardSquareSize));
 
 	for (const auto& action : actions) {
 		const auto& [i, j, _] = action;
@@ -78,10 +111,6 @@ GameStepOutcome GameManager::gameStep(
 		_othello.enableActionHints(actions);
 		//_othello.printBoard();
 
-		// render the board with hints
-		_gameView.renderGameState(_window, _othello);
-		//_window.display();
-
 		const auto humanAction = getHumanAction(actions, mousePos);
 		if (!humanAction.has_value()) {
 			return GameStepOutcome::Pending;
@@ -103,11 +132,20 @@ GameStepOutcome GameManager::gameStep(
 		action = playerAction.value();
 	}
 
+	MoveTransition transition;
+	_othello.copyBoard(transition.before);
+
 	printf("performing action\n");
 	_othello.performAction(action);
 	_othello.printBoard();
+	recordMove();
 
-	// render the board after a move?
+	// animate AI moves (human moves appear instantly where they clicked)
+	if (!isHuman) {
+		_othello.copyBoard(transition.after);
+		_transition = transition;
+		_transitionClock.restart();
+	}
 
 	return GameStepOutcome::Action;
 }
@@ -134,7 +172,25 @@ void GameManager::pollWindowEvent() {
 				);
 			}
 			break;
+		case sf::Event::KeyPressed:
+			if (event.key.code == sf::Keyboard::Left) stepHistory(-1);
+			else if (event.key.code == sf::Keyboard::Right) stepHistory(1);
+			else if (event.key.code == sf::Keyboard::Home) stepHistory(-(int)_history.size());
+			else if (event.key.code == sf::Keyboard::End) stepHistory((int)_history.size());
+			break;
+
 		case sf::Event::MouseButtonPressed:
+			if (event.mouseButton.button == sf::Mouse::Left) {
+				const sf::Vector2f click((float)event.mouseButton.x, (float)event.mouseButton.y);
+				if (_gameView.getPrevButtonRect().contains(click)) {
+					stepHistory(-1);
+					break;
+				}
+				if (_gameView.getNextButtonRect().contains(click)) {
+					stepHistory(1);
+					break;
+				}
+			}
 			lastDownX = event.mouseButton.x;
 			lastDownY = event.mouseButton.y;
 			isMouseDragging = true;
@@ -185,26 +241,47 @@ void GameManager::gameLoop() {
 		// clear the window with black color
 		_window.clear(sf::Color::Transparent);
 
-		// check for human board input
-		const std::optional<sf::Vector2i> mouseClickPos = getMouseClickPos();
-
-		if (_othello.gameOver()) {
+		if (!isLive()) {
+			// replaying history: show the snapshot, game is paused
+			_gameView.renderGameState(_window, _history[_viewIdx]);
+		}
+		else if (_transition.has_value()) {
+			// AI move animation in progress, wait for it to finish before the next turn
+			_transition->progress = _transitionClock.getElapsedTime().asSeconds() / kTransitionSeconds;
+			if (_transition->progress >= 1.f) {
+				_transition.reset();
+				_gameView.renderGameState(_window, _othello);
+			}
+			else {
+				_gameView.renderTransition(_window, _transition.value());
+			}
+		}
+		else if (_othello.gameOver()) {
 			_gameView.renderGameOver(_window, _othello);
-			continue;
 		}
 		else {
-			// render board state
-			_gameView.renderGameState(_window, _othello);
+			// check for human board input
+			const std::optional<sf::Vector2i> mouseClickPos = getMouseClickPos();
 
 			// player does an action
 			// for now Human plays Black
 			auto player = players[playerIdx];
 			const auto gameStepOutcome = gameStep(player, player->getColor() == Piece::Black, mouseClickPos);
-			// const auto gameStepOutcome = gameStep(player);
 			if (gameStepOutcome == GameStepOutcome::Action) {
 				playerIdx++;
 				playerIdx %= 2;
 			}
+
+			if (_transition.has_value()) {
+				_gameView.renderTransition(_window, _transition.value());
+			}
+			else {
+				_gameView.renderGameState(_window, _othello);
+			}
 		}
+
+		OthelloBoard& displayed = isLive() ? _othello : _history[_viewIdx];
+		_gameView.renderHistoryBar(_window, displayed, _viewIdx, _history.size() - 1, isLive());
+		_window.display();
 	}
 }

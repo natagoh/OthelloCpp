@@ -30,6 +30,20 @@ private:
 	sf::Clock _clock;
 	bool _useOpponentDelay;
 
+	// move history: _history[0] is the start position, _history[i] is the board after move i
+	std::vector<OthelloBoard> _history;
+	// which snapshot is being shown; the game only advances when viewing the latest one
+	size_t _viewIdx;
+
+	// animation for the most recent AI move
+	std::optional<MoveTransition> _transition;
+	sf::Clock _transitionClock;
+	static constexpr float kTransitionSeconds = 0.6f;
+
+	bool isLive() const;
+	void recordMove();
+	void stepHistory(int delta);
+
 	// gets action for human turn out of possible actions provided
 	const std::optional<Action> getHumanAction(
 		std::vector<Action> actions, 

@@ -2,7 +2,7 @@
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Graphics/Font.hpp>
 #include <SFML/Graphics/Rect.hpp>
-#include <vector>
+#include <optional>
 #include <vector>
 #include "../othello/OthelloBoard.h"
 #include "SFML/Graphics/RenderTarget.hpp"
@@ -16,7 +16,30 @@ struct MoveTransition {
 	int placedRow = -1;
 	int placedCol = -1;
 	float progress = 0.f;
+
+	// distance (in king moves) from the placed piece to each flipped piece,
+	// sorted and without duplicates: one entry per "ring" of the flip ripple
+	std::vector<int> flipDistances() const;
 };
+
+// Timing of a move animation, as fractions of the whole transition (0..1).
+// Shared by the drawing code and the sound schedule so they stay in sync.
+namespace TransitionTiming {
+	constexpr float kPlaceDuration = 0.35f; // placed piece pops in
+	constexpr float kFlipStart = 0.25f;     // first ring of flips starts
+	constexpr float kFlipStagger = 0.06f;   // delay per ring further out
+	constexpr float kFlipDuration = 0.3f;   // length of one flip
+
+	// when a flip `distance` rings out starts
+	constexpr float flipStartTime(int distance) {
+		return kFlipStart + kFlipStagger * (distance - 1);
+	}
+
+	// when that flip is edge-on and swaps color (where its sound plays)
+	constexpr float flipMidpointTime(int distance) {
+		return flipStartTime(distance) + kFlipDuration * 0.5f;
+	}
+}
 
 class GameView {
 private:
@@ -28,9 +51,12 @@ private:
 	const float _buttonSize;
 	sf::Font _font;
 
-	// game-over blur: loaded on first use, then reused every frame
+	// game-over blur: resources are created on first use. The final board doesn't
+	// change, so it is blurred once into _blurredTexture and reused every frame.
 	sf::Shader _blurShader;
 	sf::RenderTexture _boardTexture;
+	sf::RenderTexture _blurredTexture;
+	std::optional<OthelloBoard> _blurredBoard; // board currently in _blurredTexture
 	bool _blurInitialized = false;
 	bool _blurAvailable = false;
 	bool ensureBlurResources();

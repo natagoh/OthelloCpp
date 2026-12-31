@@ -72,6 +72,22 @@ void GameView::renderGameState(sf::RenderWindow& window, const OthelloBoard& oth
 	drawGameState(window, othello, hints);
 }
 
+std::vector<int> MoveTransition::flipDistances() const {
+	std::vector<int> distances;
+	for (int row = 0; row < 8; row++) {
+		for (int col = 0; col < 8; col++) {
+			const Piece b = before[row][col];
+			const Piece a = after[row][col];
+			if (b != a && b != Piece::Empty && a != Piece::Empty) {
+				distances.push_back(std::max(std::abs(row - placedRow), std::abs(col - placedCol)));
+			}
+		}
+	}
+	std::sort(distances.begin(), distances.end());
+	distances.erase(std::unique(distances.begin(), distances.end()), distances.end());
+	return distances;
+}
+
 void GameView::renderTransition(sf::RenderWindow& window, const MoveTransition& transition) {
 	drawGameGrid(window);
 
@@ -79,11 +95,8 @@ void GameView::renderTransition(sf::RenderWindow& window, const MoveTransition& 
 	const int placedRow = transition.placedRow;
 	const int placedCol = transition.placedCol;
 
+	using namespace TransitionTiming;
 	const float t = transition.progress;
-	const float placeDuration = 0.35f;
-	const float flipStart = 0.25f;
-	const float flipStagger = 0.06f;
-	const float flipDuration = 0.3f;
 
 	for (int row = 0; row < 8; row++) {
 		for (int col = 0; col < 8; col++) {
@@ -92,7 +105,7 @@ void GameView::renderTransition(sf::RenderWindow& window, const MoveTransition& 
 
 			if (row == placedRow && col == placedCol) {
 				// new piece pops in, red marker appears once it lands
-				const float p = clamp01(t / placeDuration);
+				const float p = clamp01(t / kPlaceDuration);
 				if (p >= 1.f) {
 					drawPiece(window, after, row, col);
 					drawLastMoveMarker(window, row, col);
@@ -105,7 +118,7 @@ void GameView::renderTransition(sf::RenderWindow& window, const MoveTransition& 
 			else if (before != after && before != Piece::Empty && after != Piece::Empty) {
 				// flipped piece: squash horizontally, swap color at the midpoint, expand
 				const int dist = placedRow < 0 ? 1 : std::max(std::abs(row - placedRow), std::abs(col - placedCol));
-				const float f = clamp01((t - flipStart - flipStagger * (dist - 1)) / flipDuration);
+				const float f = clamp01((t - flipStartTime(dist)) / kFlipDuration);
 				const float scaleX = std::abs(std::cos(kPi * f));
 				const float scaleY = 1.f + 0.12f * std::sin(kPi * f);
 				drawPiece(window, f < 0.5f ? before : after, row, col, scaleX, scaleY);
@@ -184,13 +197,12 @@ bool GameView::ensureBlurResources() {
 		std::cerr << "Couldn't load fragment shader\n";
 		return false;
 	}
-	_blurShader.setUniform("blurSize", 1);
+	_blurShader.setUniform("blurSize", 8);
+	_blurShader.setUniform("texelSize", sf::Glsl::Vec2(1.f / _boardSize, 1.f / _boardSize));
 	_blurShader.setUniform("texture", sf::Shader::CurrentTexture);
 
-	if (!_boardTexture.create(
-		static_cast<unsigned>(std::lround(_boardSize)),
-		static_cast<unsigned>(std::lround(_boardSize))
-	)) {
+	const unsigned textureSize = static_cast<unsigned>(std::lround(_boardSize));
+	if (!_boardTexture.create(textureSize, textureSize) || !_blurredTexture.create(textureSize, textureSize)) {
 		std::cerr << "Error creating render texture\n";
 		return false;
 	}
@@ -202,13 +214,21 @@ bool GameView::ensureBlurResources() {
 void GameView::renderGameOver(sf::RenderWindow& window, const OthelloBoard& othello) {
 	// draw the board blurred behind the score panel (plain board if blur isn't available)
 	if (ensureBlurResources()) {
-		sf::RenderStates statesBlur;
-		statesBlur.blendMode = sf::BlendMode(sf::BlendMode::One, sf::BlendMode::OneMinusSrcAlpha);
-		statesBlur.shader = &_blurShader;
+		if (!_blurredBoard || *_blurredBoard != othello) {
+			// draw the board, then run it through the blur shader once
+			drawGameState(_boardTexture, othello);
+			_boardTexture.display();
 
-		drawGameState(_boardTexture, othello);
-		_boardTexture.display();
-		window.draw(sf::Sprite(_boardTexture.getTexture()), statesBlur);
+			sf::RenderStates statesBlur;
+			statesBlur.blendMode = sf::BlendMode(sf::BlendMode::One, sf::BlendMode::OneMinusSrcAlpha);
+			statesBlur.shader = &_blurShader;
+
+			_blurredTexture.clear(sf::Color::Transparent);
+			_blurredTexture.draw(sf::Sprite(_boardTexture.getTexture()), statesBlur);
+			_blurredTexture.display();
+			_blurredBoard = othello;
+		}
+		window.draw(sf::Sprite(_blurredTexture.getTexture()));
 	}
 	else {
 		drawGameState(window, othello);

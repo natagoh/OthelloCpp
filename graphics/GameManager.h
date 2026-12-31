@@ -2,11 +2,13 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 #include <SFML/Graphics.hpp>
 
 #include "../othello/Game.h"
 #include "../players/PlayerInterface.h"
 #include "GameView.h"
+#include "SoundEffects.h"
 
 // Connects the window to the game: turns input into moves, asks the current
 // player for its move each frame, and draws the result. The rules live in
@@ -33,6 +35,20 @@ private:
 	std::optional<MoveTransition> _transition;
 	sf::Clock _transitionClock;
 	static constexpr float kTransitionSeconds = 0.6f;
+
+	// flip sounds waiting to play, timed from the start of the move
+	struct ScheduledFlipSound {
+		float seconds;
+		float pitch;
+	};
+	SoundEffects _sounds;
+	std::vector<ScheduledFlipSound> _pendingFlipSounds;
+	sf::Clock _moveSoundClock;
+
+	// plays the placement sound now and schedules one flip sound per ring of
+	// flipped pieces (in time with the animation when `animated`)
+	void scheduleMoveSounds(const MoveTransition& move, bool animated);
+	void playDueSounds();
 
 	PlayerInterface& currentPlayer();
 	bool isLive() const;

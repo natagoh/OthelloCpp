@@ -1,29 +1,27 @@
-
-uniform sampler2D texture; // Texture which will be modified
-uniform int blurSize; // Size of the blur
+// Box blur: each pixel becomes the average of the (2*blurSize+1)^2 pixels around it.
+uniform sampler2D texture; // texture being blurred
+uniform int blurSize;      // blur radius in pixels
+uniform vec2 texelSize;    // size of one pixel in texture coordinates: (1/width, 1/height)
 
 void main() {
-    vec4 color = vec4( 0 );
-    vec4 tmpColor;
-    float sumColors = 0;
-    float sumAlphas = 0;
-    float textureSize = 640 * 0.6;
+    vec2 center = gl_TexCoord[0].xy;
 
-   vec2 textureCoordinates = gl_TexCoord[0].xy;
+    vec3 rgb = vec3(0.0);
+    float alphaSum = 0.0;
+    float sampleCount = 0.0;
 
+    for (int i = -blurSize; i <= blurSize; ++i) {
+        for (int j = -blurSize; j <= blurSize; ++j) {
+            // texture coordinates run 0..1, so step by whole pixels using texelSize
+            vec4 texel = texture2D(texture, center + vec2(float(i), float(j)) * texelSize);
 
-    for( int i = -blurSize; i <= blurSize; ++i ){
-     for( int j = -blurSize; j <= blurSize; ++j ){
-        tmpColor = texture2D( texture, textureCoordinates + vec2(i * blurSize, j * blurSize));
-
-        color.rgb += tmpColor.rgb * tmpColor.a;
-        color.a += tmpColor.a;
-
-        sumColors += tmpColor.a;
-        sumAlphas += 1;
+            // weight color by alpha so transparent pixels don't darken the result
+            rgb += texel.rgb * texel.a;
+            alphaSum += texel.a;
+            sampleCount += 1.0;
+        }
     }
-    }
-    color.rgb /= sumColors;
-    color.a /= sumAlphas;
-     gl_FragColor = vec4( color.r, color.g, color.b, color.a );
+
+    vec3 color = alphaSum > 0.0 ? rgb / alphaSum : vec3(0.0);
+    gl_FragColor = vec4(color, alphaSum / sampleCount);
 }

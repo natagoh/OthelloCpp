@@ -12,10 +12,11 @@ FetchContent_Declare(SFML
     GIT_TAG 2.6.1) # pinned release so builds are reproducible
 FetchContent_MakeAvailable(SFML)
 
-add_executable(graphics "main.cpp" "GameManager.cpp" "GameManager.h" "GameView.cpp" "GameView.h" "Assets.cpp" "Assets.h")
+add_executable(graphics "main.cpp" "GameManager.cpp" "GameManager.h" "GameView.cpp" "GameView.h" "Assets.cpp" "Assets.h" "SoundEffects.cpp" "SoundEffects.h")
 target_link_libraries(
     graphics 
         PRIVATE sfml-graphics
+        PRIVATE sfml-audio
         PUBLIC othello_lib
         PUBLIC players_lib
 )

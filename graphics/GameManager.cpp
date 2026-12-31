@@ -52,6 +52,7 @@ void GameManager::stepHistory(int delta) {
 	if (newIdx != _viewIdx) {
 		_viewIdx = newIdx;
 		_transition.reset(); // don't resume a stale animation
+		_pendingFlipSounds.clear();
 	}
 }
 
@@ -68,6 +69,7 @@ void GameManager::handleEvents() {
 			else if (event.key.code == sf::Keyboard::Right) stepHistory(1);
 			else if (event.key.code == sf::Keyboard::Home) stepHistory(-(int)_game.history().size());
 			else if (event.key.code == sf::Keyboard::End) stepHistory((int)_game.history().size());
+			else if (event.key.code == sf::Keyboard::M) _sounds.setMuted(!_sounds.isMuted());
 			break;
 
 		case sf::Event::MouseButtonPressed: {
@@ -130,13 +132,46 @@ void GameManager::update() {
 	_game.board().printBoard();
 	_viewIdx = _game.history().size() - 1;
 
+	_game.board().copyBoard(transition.after);
+	transition.placedRow = std::get<0>(*action);
+	transition.placedCol = std::get<1>(*action);
+
 	// animate AI moves (human moves appear instantly where they clicked)
-	if (!player.isHuman()) {
-		_game.board().copyBoard(transition.after);
-		transition.placedRow = std::get<0>(*action);
-		transition.placedCol = std::get<1>(*action);
+	const bool animate = !player.isHuman();
+	scheduleMoveSounds(transition, animate);
+	if (animate) {
 		_transition = transition;
 		_transitionClock.restart();
+	}
+}
+
+void GameManager::scheduleMoveSounds(const MoveTransition& move, bool animated) {
+	_sounds.playPlace();
+
+	_pendingFlipSounds.clear();
+	_moveSoundClock.restart();
+	for (const int distance : move.flipDistances()) {
+		// animated: tick when that ring of pieces is edge-on and swaps color.
+		// not animated (human move): a quick ripple of ticks right after the clack.
+		const float seconds = animated
+			? TransitionTiming::flipMidpointTime(distance) * kTransitionSeconds
+			: 0.06f + 0.035f * (distance - 1);
+		const float pitch = 1.f + 0.05f * (distance - 1); // rises as the ripple spreads
+		_pendingFlipSounds.push_back({ seconds, pitch });
+	}
+}
+
+void GameManager::playDueSounds() {
+	const float now = _moveSoundClock.getElapsedTime().asSeconds();
+	auto it = _pendingFlipSounds.begin();
+	while (it != _pendingFlipSounds.end()) {
+		if (now >= it->seconds) {
+			_sounds.playFlip(it->pitch);
+			it = _pendingFlipSounds.erase(it);
+		}
+		else {
+			++it;
+		}
 	}
 }
 
@@ -173,6 +208,7 @@ void GameManager::gameLoop() {
 	while (_window.isOpen()) {
 		handleEvents();
 		update();
+		playDueSounds();
 		render();
 	}
 }

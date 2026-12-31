@@ -75,7 +75,7 @@ std::vector<Action> OthelloBoard::getValidActions(const char& player) {
 	actions.reserve(8);
 	for (int i = 0; i < 8; i++) {
 		for (int j = 0; j < 8; j++) {
-			if (_board[i][j] != pieceColor) {
+			if (reducedPieceColor.at(_board[i][j]) != pieceColor) {
 				continue;
 			}
 
@@ -99,8 +99,12 @@ std::vector<Action> OthelloBoard::getValidActions(const char& player) {
 						colOffset += l;
 						moved = true;
 					}
+					// check bounds before indexing: the scan may have walked off the board
+					if (!moved || !inRange(rowOffset, colOffset)) {
+						continue;
+					}
 					const bool isColoredPiece = coloredPieces.find(_board[rowOffset][colOffset]) != coloredPieces.end();
-					if (moved && inRange(rowOffset, colOffset) && !isColoredPiece) {
+					if (!isColoredPiece) {
 						actions.push_back(std::make_tuple(rowOffset, colOffset, pieceColor));
 					}
 				}

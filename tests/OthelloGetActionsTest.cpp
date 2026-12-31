@@ -56,3 +56,35 @@ TEST(OthelloGetActionsTest, TestGetAllPossibleActions) {
 
 }
 
+
+// A run of opponent pieces that reaches the edge of the board is not a move.
+// (Previously the scan read one square past the edge before checking bounds.)
+TEST(OthelloGetActionsTest, NoActionWhenRunHitsEdge) {
+	Piece board[8][8];
+	for (auto& row : board) std::fill(std::begin(row), std::end(row), Piece::Empty);
+	board[0][5] = Piece::Black;
+	board[0][6] = Piece::White;
+	board[0][7] = Piece::White;
+	board[7][2] = Piece::Black;
+	board[7][1] = Piece::White;
+	board[7][0] = Piece::White;
+
+	OthelloBoard othello;
+	othello.setBoard(board);
+	EXPECT_TRUE(othello.getValidActions((char)Piece::Black).empty());
+}
+
+// The most recently placed piece (NewBlack) still anchors moves for Black.
+TEST(OthelloGetActionsTest, NewPieceCountsAsAnchor) {
+	Piece board[8][8];
+	for (auto& row : board) std::fill(std::begin(row), std::end(row), Piece::Empty);
+	board[0][2] = Piece::NewBlack;
+	board[0][1] = Piece::White;
+
+	OthelloBoard othello;
+	othello.setBoard(board);
+	const auto actions = othello.getValidActions((char)Piece::Black);
+	ASSERT_EQ(actions.size(), 1u);
+	EXPECT_EQ(std::get<0>(actions[0]), 0);
+	EXPECT_EQ(std::get<1>(actions[0]), 0);
+}

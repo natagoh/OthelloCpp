@@ -95,6 +95,10 @@ public:
 	// draws the game over screen (does not call display)
 	void renderGameOver(sf::RenderWindow& window, const OthelloBoard& othello);
 
+	// draws a big red "SKIP" centered on the board, for when a player has no
+	// legal move and loses their turn. opacity: 0 (invisible) to 1
+	void renderSkipBanner(sf::RenderWindow& window, float opacity);
+
 	// draws the history bar under the board (does not call display)
 	// moveIdx: index of the displayed snapshot (0 = start position), moveCount: number of moves played
 	void renderHistoryBar(sf::RenderWindow& window, const OthelloBoard& displayed, size_t moveIdx, size_t moveCount, bool isLive);

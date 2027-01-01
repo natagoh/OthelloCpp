@@ -45,6 +45,13 @@ private:
 	std::vector<ScheduledFlipSound> _pendingFlipSounds;
 	sf::Clock _moveSoundClock;
 
+	// "SKIP" banner, shown when a move leaves the other player without a legal
+	// move (after the move's animation). Seconds on _skipClock when it appears.
+	std::optional<float> _skipShownFrom;
+	sf::Clock _skipClock;
+	static constexpr float kSkipSeconds = 1.5f;
+	void renderSkipBanner();
+
 	// plays the placement sound now and schedules one flip sound per ring of
 	// flipped pieces (in time with the animation when `animated`)
 	void scheduleMoveSounds(const MoveTransition& move, bool animated);

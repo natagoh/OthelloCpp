@@ -418,3 +418,22 @@ void GameView::drawGameState(sf::RenderTarget& renderTarget, const OthelloBoard&
 		drawHint(renderTarget, row, col);
 	}
 }
+
+void GameView::renderSkipBanner(sf::RenderWindow& window, float opacity) {
+	const auto alpha = static_cast<sf::Uint8>(std::lround(255.f * std::clamp(opacity, 0.f, 1.f)));
+
+	sf::Text skipText;
+	skipText.setFont(_font);
+	skipText.setString("SKIP");
+	skipText.setCharacterSize(static_cast<unsigned>(std::lround(_boardSize * 0.2f)));
+	skipText.setStyle(sf::Text::Bold);
+	skipText.setFillColor(sf::Color(220, 30, 30, alpha));
+	skipText.setOutlineColor(sf::Color(0, 0, 0, alpha)); // readable over both piece colors
+	skipText.setOutlineThickness(_boardSize * 0.008f);
+
+	// center the glyphs themselves (local bounds don't start at 0,0)
+	const sf::FloatRect bounds = skipText.getLocalBounds();
+	skipText.setOrigin(bounds.left + bounds.width / 2.f, bounds.top + bounds.height / 2.f);
+	skipText.setPosition(_boardSize / 2.f, _boardSize / 2.f);
+	window.draw(skipText);
+}

@@ -53,6 +53,7 @@ void GameManager::stepHistory(int delta) {
 		_viewIdx = newIdx;
 		_transition.reset(); // don't resume a stale animation
 		_pendingFlipSounds.clear();
+		_skipShownFrom.reset();
 	}
 }
 
@@ -143,6 +144,34 @@ void GameManager::update() {
 		_transition = transition;
 		_transitionClock.restart();
 	}
+
+	// same player to move again: the other one had no legal move and was skipped
+	const Piece mover = std::get<2>(*action);
+	if (!_game.isOver() && _game.currentPlayer() == mover) {
+		_skipClock.restart();
+		_skipShownFrom = animate ? kTransitionSeconds : 0.f;
+	}
+	else {
+		_skipShownFrom.reset();
+	}
+}
+
+void GameManager::renderSkipBanner() {
+	if (!_skipShownFrom || !isLive()) {
+		return;
+	}
+	const float t = _skipClock.getElapsedTime().asSeconds() - *_skipShownFrom;
+	if (t >= kSkipSeconds) {
+		_skipShownFrom.reset();
+		return;
+	}
+	if (t < 0.f) {
+		return; // move animation still playing
+	}
+	// quick fade in, hold, slower fade out
+	const float fadeIn = std::min(1.f, t / 0.1f);
+	const float fadeOut = std::min(1.f, (kSkipSeconds - t) / 0.4f);
+	_gameView.renderSkipBanner(_window, std::min(fadeIn, fadeOut));
 }
 
 void GameManager::scheduleMoveSounds(const MoveTransition& move, bool animated) {
@@ -200,6 +229,7 @@ void GameManager::render() {
 		_gameView.renderGameState(_window, _game.board(), hints);
 	}
 
+	renderSkipBanner();
 	_gameView.renderHistoryBar(_window, _game.history()[_viewIdx], _viewIdx, _game.moveCount(), isLive());
 	_window.display();
 }
